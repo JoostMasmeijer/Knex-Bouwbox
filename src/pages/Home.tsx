@@ -1,10 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState } from 'react'
 import { Cover } from '../components/Cover'
+import { ModelThumb } from '../components/ModelThumb'
+import { toDutch } from '../data/names-nl'
 import { addFromFile } from '../lib/books'
 import { modelAt } from '../lib/contents'
 import { db, type Book } from '../lib/db'
 import { go, href } from '../lib/route'
+import { getKidList, setKidList, sameModel, startKid, useSetting } from '../lib/settings'
 
 export function Home() {
   const books = useLiveQuery(() => db.books.toArray())
@@ -25,6 +28,7 @@ export function Home() {
   return (
     <>
       {last && <ContinueCard book={last} />}
+      {books.length > 0 && <KidCard />}
 
       {!books.length ? (
         <div className="empty">
@@ -52,6 +56,8 @@ export function Home() {
         </>
       )}
 
+      <Built />
+
       <div className="actions">
         {books.length > 0 && <a className="btn" href="#/zoeken">+ Boekje zoeken</a>}
         <button className="btn" onClick={() => fileRef.current?.click()}>+ Eigen PDF</button>
@@ -69,7 +75,7 @@ function ContinueCard({ book }: { book: Book }) {
       <Cover book={book} />
       <div>
         <div className="kicker">Verder bouwen</div>
-        <h2>{model && !model.ideasOnly ? model.name : book.title}</h2>
+        <h2>{model && !model.ideasOnly ? toDutch(model.name) : book.title}</h2>
         <div className="meta">
           {model && !model.ideasOnly ? `${book.title} · ` : ''}bladzijde {book.lastPage}
           {book.pageCount ? ` van ${book.pageCount}` : ''}
@@ -77,5 +83,67 @@ function ContinueCard({ book }: { book: Book }) {
       </div>
       <span className="go" aria-hidden="true">▶</span>
     </a>
+  )
+}
+
+/** The models a parent picked for the children, and the button that starts child mode. */
+function KidCard() {
+  const list = useSetting(getKidList)
+  if (!list.length) {
+    return (
+      <div className="kidcard empty-tip">
+        <span className="kc-icon" aria-hidden="true">🧒</span>
+        <p><strong>Kindermodus</strong>: open een boekje, tik op <strong>Modellen</strong> en kies <strong>Voor kind</strong>. Je kind ziet dan alleen wat jij klaarzet.</p>
+      </div>
+    )
+  }
+  return (
+    <section className="kidcard" aria-label="Voor de kinderen">
+      <div className="kc-head">
+        <h2>Voor de kinderen</h2>
+        <button className="btn sm ghost" onClick={() => setKidList([])}>Leegmaken</button>
+      </div>
+      <ul className="kc-list">
+        {list.map((m) => (
+          <li key={m.bookId + ':' + m.page}>
+            <ModelThumb bookId={m.bookId} page={m.page} endPage={m.endPage} className="kc-thumb" />
+            <span>{toDutch(m.name)}</span>
+            <button className="kc-x" onClick={() => setKidList(list.filter((x) => !sameModel(x, m)))} aria-label={`${toDutch(m.name)} van de lijst halen`}>×</button>
+          </li>
+        ))}
+      </ul>
+      <button className="btn pri big wide" onClick={() => startKid(list)}>▶ Start kindermodus{list.length > 1 ? ` (${list.length} modellen)` : ''}</button>
+    </section>
+  )
+}
+
+/** Models built so far (marked in the reader, or finished in child mode). */
+function Built() {
+  const all = useLiveQuery(() => db.progress.orderBy('at').reverse().toArray())
+  if (!all?.length) return null
+  const done = all.filter((p) => p.status === 'gelukt')
+  const short = all.filter((p) => p.status === 'tekort')
+  return (
+    <>
+      {done.length > 0 && (
+        <>
+          <h2 className="section">Gebouwd <span className="count">⭐ {done.length}</span></h2>
+          <ul className="shelf">
+            {done.map((p) => (
+              <li key={p.id}>
+                <a href={href({ name: 'book', id: p.bookId, page: p.page })}>
+                  <ModelThumb bookId={p.bookId} page={p.page} className="shelf-thumb" />
+                  <span>{toDutch(p.name)}</span>
+                  <small>{new Date(p.at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}</small>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {short.length > 0 && (
+        <p className="mute small">🧩 Onderdelen tekort bij: {short.map((p) => toDutch(p.name)).join(', ')}</p>
+      )}
+    </>
   )
 }

@@ -44,6 +44,8 @@ export interface Progress {
   id: string
   bookId: string
   page: number
+  /** Model name as in the booklet (English), for lists outside the booklet. */
+  name: string
   status: BuildStatus
   at: number
 }
@@ -112,8 +114,8 @@ export async function askPersistent(): Promise<boolean | undefined> {
   }
 }
 
-export async function setProgress(bookId: string, page: number, status: BuildStatus | undefined) {
+export async function setProgress(bookId: string, page: number, name: string, status: BuildStatus | undefined) {
   const id = thumbId(bookId, page)
   if (!status) await db.progress.delete(id)
-  else await db.progress.put({ id, bookId, page, status, at: Date.now() })
+  else await db.progress.put({ id, bookId, page, name, status, at: Date.now() })
 }

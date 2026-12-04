@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 
 export type ReaderMode = 'stappen' | 'pagina'
 
+/** One model a parent set up for a child. */
 export interface KidTask {
   bookId: string
   /** First page of the model. */
@@ -15,7 +16,14 @@ export interface KidTask {
   done?: boolean
 }
 
-const KEYS = { mode: 'bouwbox.mode', kid: 'bouwbox.kid' }
+/** Child mode as it runs now: the models to choose from and the one being built. */
+export interface KidSession {
+  models: KidTask[]
+  /** Index of the model being built; none = the child is choosing. */
+  current?: number
+}
+
+const KEYS = { mode: 'bouwbox.mode', kid: 'bouwbox.kid', kidList: 'bouwbox.kidlist' }
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 
@@ -30,8 +38,49 @@ function write(k: string, v: unknown) {
 
 export const getMode = (): ReaderMode => read<ReaderMode>(KEYS.mode) ?? 'stappen'
 export const setMode = (m: ReaderMode) => write(KEYS.mode, m)
-export const getKidTask = () => read<KidTask>(KEYS.kid)
-export const setKidTask = (t: KidTask | undefined) => write(KEYS.kid, t)
+
+/** Same model? (book + first page) */
+export const sameModel = (a: { bookId: string; page: number }, b: { bookId: string; page: number }) =>
+  a.bookId === b.bookId && a.page === b.page
+
+let lastKid: { raw: string | null; value: KidSession | undefined } = { raw: null, value: undefined }
+/** The running child mode, if any. Stable object until it changes (for useSetting). */
+export function getKid(): KidSession | undefined {
+  const raw = localStorage.getItem(KEYS.kid)
+  if (raw === lastKid.raw) return lastKid.value
+  let value = read<KidSession | KidTask>(KEYS.kid)
+  // Version 0.2 stored a single model.
+  if (value && 'bookId' in value) value = { models: [value], current: 0 }
+  lastKid = { raw, value: value as KidSession | undefined }
+  return lastKid.value
+}
+export const setKid = (s: KidSession | undefined) => write(KEYS.kid, s)
+
+/** Updates one model of the running child mode. */
+export function updateKidModel(i: number, change: Partial<KidTask>) {
+  const s = getKid()
+  if (!s?.models[i]) return
+  setKid({ ...s, models: s.models.map((m, j) => (j === i ? { ...m, ...change } : m)) })
+}
+
+/** Starts child mode with these models (one model: straight to building it). */
+export function startKid(models: KidTask[]) {
+  const clean = models.map(({ pos: _p, done: _d, ...m }) => m)
+  setKid({ models: clean, current: clean.length === 1 ? 0 : undefined })
+}
+
+let lastList: { raw: string | null; value: KidTask[] } = { raw: null, value: [] }
+/** The models a parent picked for the children, kept for next time. */
+export function getKidList(): KidTask[] {
+  const raw = localStorage.getItem(KEYS.kidList)
+  if (raw !== lastList.raw) lastList = { raw, value: read<KidTask[]>(KEYS.kidList) ?? [] }
+  return lastList.value
+}
+export const setKidList = (l: KidTask[]) => write(KEYS.kidList, l.length ? l : undefined)
+export function toggleKidList(m: KidTask) {
+  const l = getKidList()
+  setKidList(l.some((x) => sameModel(x, m)) ? l.filter((x) => !sameModel(x, m)) : [...l, m].slice(-8))
+}
 
 /** Re-renders when a setting changes (also from another tab). */
 export function useSetting<T>(get: () => T): T {
