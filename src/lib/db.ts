@@ -30,15 +30,30 @@ export interface StoredFile {
   savedAt: number
 }
 
+/** Picture of a finished model, cut from the booklet on this device. */
+export interface Thumb {
+  /** `${bookId}:${page}` */
+  id: string
+  blob?: Blob
+}
+
 export const db = new Dexie('knex-bouwbox') as Dexie & {
   books: EntityTable<Book, 'id'>
   files: EntityTable<StoredFile, 'id'>
+  thumbs: EntityTable<Thumb, 'id'>
 }
 
 db.version(1).stores({
   books: 'id, code, openedAt, addedAt',
   files: 'id',
 })
+db.version(2).stores({
+  books: 'id, code, openedAt, addedAt',
+  files: 'id',
+  thumbs: 'id',
+})
+
+export const thumbId = (bookId: string, page: number) => `${bookId}:${page}`
 
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
@@ -57,8 +72,9 @@ export async function forgetFile(book: Book) {
 }
 
 export async function deleteBook(book: Book) {
-  await db.transaction('rw', db.books, db.files, async () => {
+  await db.transaction('rw', db.books, db.files, db.thumbs, async () => {
     if (book.fileId) await db.files.delete(book.fileId)
+    await db.thumbs.where('id').startsWith(book.id + ':').delete()
     await db.books.delete(book.id)
   })
 }

@@ -125,3 +125,61 @@ main { max-width: 1100px; margin: 0 auto; padding: 18px max(4vw, 14px) calc(env(
 .model { width: 100%; min-height: 56px; display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 2px solid var(--line); background: var(--card); border-radius: 14px; padding: 8px 14px; font-weight: 700; font-size: 18px; text-align: left; }
 .model small { color: var(--mute); font-weight: 600; font-size: 14px; white-space: nowrap; }
 .model.here { border-color: var(--red); }
+
+/* ---- Reader v0.2: mode switch, model list with photos ---- */
+.seg { display: flex; background: rgb(255 255 255 / .55); border-radius: 12px; padding: 3px; flex: none; }
+.seg button { border: 0; background: transparent; min-height: 40px; padding: 0 10px; border-radius: 9px; font-weight: 700; font-size: 15px; color: #3d3416; }
+.seg button[aria-pressed=true] { background: #fff; color: #1b1b1f; box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
+@media (max-width: 520px) { .rbar { flex-wrap: wrap; } .rtitle { flex-basis: calc(100% - 64px); } .seg { margin-left: 62px; } }
+.reader .hint { bottom: calc(env(safe-area-inset-bottom) + 96px); position: absolute; }
+.models li { display: flex; gap: 8px; align-items: stretch; }
+.models li.here .model { border-color: var(--red); }
+.model { flex: 1; justify-content: flex-start; }
+.mname { flex: 1; display: flex; flex-direction: column; }
+.mname small { color: var(--mute); font-weight: 600; font-size: 13px; }
+.mthumb { width: 64px; height: 48px; border-radius: 8px; overflow: hidden; background: var(--case); flex: none; display: grid; place-items: center; }
+.mthumb img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.kidbtn { flex: none; background: var(--case); border-color: var(--yel2); }
+.kidpreview { width: 100%; aspect-ratio: 4/3; border-radius: 16px; overflow: hidden; background: #fff; display: grid; place-items: center; margin: 6px 0 12px; }
+.kidpreview img { width: 100%; height: 100%; object-fit: contain; }
+.steps-explain { padding-left: 20px; margin: 0 0 8px; }
+.steps-explain li { margin: 6px 0; }
+
+/* ---- Child mode ---- */
+.kid { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--yel); color: #1b1b1f; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden; }
+.kid-top { flex: none; display: flex; justify-content: space-between; align-items: center; padding: calc(env(safe-area-inset-top) + 8px) 12px 8px; }
+.kid-lock { width: 56px; height: 56px; border-radius: 50%; border: 0; background: rgb(255 255 255 / .5); color: #6b5a1e; padding: 4px; touch-action: none; }
+.kid-lock svg { width: 100%; height: 100%; }
+.kid-lock .ring { fill: none; stroke: var(--red); stroke-width: 4; stroke-dasharray: 132; stroke-dashoffset: 132; transform: rotate(-90deg); transform-origin: center; }
+.kid-lock.holding .ring { stroke-dashoffset: 0; transition: stroke-dashoffset 3s linear; }
+.kid-mini { border: 0; padding: 0; background: #fff; border-radius: 14px; width: 84px; height: 64px; overflow: hidden; box-shadow: 0 2px 8px rgb(0 0 0 / .2); }
+.kid-mini-img { width: 100%; height: 100%; }
+.kid-mini-img img { width: 100%; height: 100%; object-fit: contain; }
+.kid-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 10px 20px calc(env(safe-area-inset-bottom) + 24px); text-align: center; position: relative; }
+.kid-hero { width: min(92vw, 560px, 60dvh); aspect-ratio: 4/3; background: #fff; border-radius: 28px; overflow: hidden; box-shadow: 0 8px 0 var(--yel2), 0 10px 30px rgb(0 0 0 / .15); display: grid; place-items: center; }
+.kid-hero img { width: 100%; height: 100%; object-fit: contain; }
+.kid-name { font-size: clamp(30px, 7vw, 48px); font-weight: 800; }
+.kid-go, .kid-again { width: 132px; height: 132px; border-radius: 50%; border: 0; background: #1b9a4b; color: #fff; font-size: 60px; box-shadow: 0 8px 0 #11692f; padding-left: 10px; animation: pulse 1.6s ease-in-out infinite; }
+.kid-again { background: var(--blue); box-shadow: 0 8px 0 #143f86; padding-left: 0; font-size: 70px; animation: none; }
+.kid-go:active, .kid-again:active, .kid-next:active, .kid-back:active { transform: translateY(6px); box-shadow: none; }
+@keyframes pulse { 50% { transform: scale(1.07); } }
+.kid-stage { flex: 1; position: relative; display: flex; background: #fff; margin: 0 8px; border-radius: 20px; overflow: hidden; }
+.kid-stage .stage { flex: 1; }
+.kid-foot { flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 12px calc(env(safe-area-inset-bottom) + 12px); }
+.kid-back { width: 88px; height: 88px; border-radius: 24px; border: 0; background: rgb(255 255 255 / .7); font-size: 36px; color: #3d3416; box-shadow: 0 6px 0 var(--yel2); flex: none; }
+.kid-back:disabled { opacity: .3; }
+.kid-next { flex: none; width: min(40vw, 200px); height: 96px; border-radius: 28px; border: 0; background: #1b9a4b; color: #fff; font-size: 48px; box-shadow: 0 8px 0 #11692f; }
+.kid-next.finish { background: var(--red); box-shadow: 0 8px 0 #9c1a1e; animation: pulse 1.2s ease-in-out infinite; }
+.kid-progress { flex: 1; display: flex; gap: 4px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.kid-progress span { width: 16px; height: 16px; border-radius: 5px; background: rgb(255 255 255 / .6); }
+.kid-progress span.now { transform: scale(1.35); box-shadow: 0 0 0 3px #fff; }
+.kid-spinner { width: 72px; height: 72px; border-radius: 50%; border: 10px solid rgb(255 255 255 / .5); border-top-color: var(--red); animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.kid-big-emoji { font-size: 96px; }
+.kid-parent-note { font-weight: 700; }
+.kid-stars { font-size: 56px; letter-spacing: 8px; animation: pop .6s ease-out both; }
+@keyframes pop { from { transform: scale(0); } 70% { transform: scale(1.2); } }
+.confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.confetti i { position: absolute; top: -20px; width: 12px; height: 22px; border-radius: 4px; animation: fall 2.6s ease-in infinite; }
+@keyframes fall { to { transform: translateY(110vh) rotate(540deg); } }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } }

@@ -55,3 +55,25 @@ export function splitZoom(page: Size, stage: Size): number | null {
 export function halfView(page: Size, stage: Size, zoom: number, half: 0 | 1): View {
   return clampView({ zoom, x: half === 0 ? 0 : -1e9, y: 0 }, page, stage)
 }
+
+export interface Frame { x: number; y: number; w: number; h: number }
+
+/** View that shows a part of the page (a step, or the whole page) as large as possible. */
+export function frameView(page: Size, stage: Size, box: Frame): View {
+  const s = fitScale(page, stage)
+  const zoom = clampN(Math.min(stage.w / (box.w * s), stage.h / (box.h * s)), MIN_ZOOM, MAX_ZOOM)
+  const cx = box.x + box.w / 2
+  const cy = box.y + box.h / 2
+  return clampView({ zoom, x: stage.w / 2 - cx * s * zoom, y: stage.h / 2 - cy * s * zoom }, page, stage)
+}
+
+/** Whole page, or its left and right half on an upright phone. */
+export function pageFrames(page: Size, stage: Size): Frame[] {
+  const z = splitZoom(page, stage)
+  if (!z) return [{ x: 0, y: 0, w: page.w, h: page.h }]
+  const visibleW = stage.w / (fitScale(page, stage) * z)
+  return [
+    { x: 0, y: 0, w: visibleW, h: page.h },
+    { x: page.w - visibleW, y: 0, w: visibleW, h: page.h },
+  ]
+}

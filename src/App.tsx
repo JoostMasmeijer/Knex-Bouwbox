@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { useRoute } from './lib/route'
+import { getKidTask, useSetting } from './lib/settings'
 import { Home } from './pages/Home'
 import { Catalog } from './pages/Catalog'
 import { Storage } from './pages/Storage'
@@ -7,9 +8,15 @@ import { Logo } from './components/Logo'
 
 // The reader brings pdf.js (large); load it only when a booklet is opened.
 const Reader = lazy(() => import('./pages/Reader').then((m) => ({ default: m.Reader })))
+const KidMode = lazy(() => import('./pages/KidMode').then((m) => ({ default: m.KidMode })))
 
 export function App() {
   const route = useRoute()
+  const kid = useSetting(getKidTask)
+  // A model set up for a child: the app shows only that, until a parent unlocks it.
+  if (kid) {
+    return <Suspense fallback={<div className="kid" />}><KidMode task={kid} /></Suspense>
+  }
   if (route.name === 'book') {
     return <Suspense fallback={<div className="reader-msg"><p>Boekje openen…</p></div>}><Reader key={route.id} id={route.id} startPage={route.page} /></Suspense>
   }

@@ -4,7 +4,19 @@ Een web-app (PWA) voor K'NEX-bouwboekjes: zoek het boekje van je set, open het i
 en lees het daarna ook zonder internet. De app onthoudt de bladzijde en vindt de modellen
 uit de inhoudsopgave, zodat je met één tik bij "de dinosaurus" bent.
 
-## Wat werkt (proefversie 0.1)
+## Wat werkt (proefversie 0.2)
+
+Nieuw in 0.2:
+
+- **Stappen-weergave** (standaard): de app zoekt de stappen op elke pagina en toont ze één voor één,
+  schermvullend. Eerst de foto van het model ("zo wordt het"), dan stap voor stap. "Pagina" toont
+  de hele pagina zoals in 0.1. Lukt het herkennen niet, dan valt de app terug op de hele pagina.
+- **Kindermodus**: een ouder zet één model klaar ("Modellen" → "Voor kind"). Het kind ziet alleen
+  dat model: grote foto, grote ▶, gekleurde blokjes als voortgang, een finishvlag en een
+  feestscherm. Geen tekst nodig, gemaakt voor kinderen vanaf 4 jaar. Terug: slotje 3 tellen vasthouden.
+- **Modellen met foto** en **Nederlandse namen** (Ferris Wheel → Reuzenrad); Engels staat eronder.
+
+Uit 0.1:
 
 - Catalogus met 21 officiële boekjes, zoeken op naam of setnummer.
 - Boekje openen: één keer ophalen bij Basic Fun, daarna offline (IndexedDB).

@@ -3,6 +3,8 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { findOffset, parseContents, toLines, toModels, type Model } from './contents'
+import { readLayout } from './layout'
+import { findPanels, type Box, type Panel } from './panels'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -45,4 +47,38 @@ export async function readModels(doc: PDFDocumentProxy): Promise<Model[]> {
     return toModels(entries, n, offset)
   }
   return []
+}
+
+const panelCache = new WeakMap<PDFDocumentProxy, Map<number, Promise<Panel[] | null>>>()
+
+/** The building steps on a page, in order; null = show the whole page. Cached per document. */
+export function pagePanels(doc: PDFDocumentProxy, n: number): Promise<Panel[] | null> {
+  let m = panelCache.get(doc)
+  if (!m) { m = new Map(); panelCache.set(doc, m) }
+  let p = m.get(n)
+  if (!p) {
+    p = (async () => {
+      try {
+        const page = await doc.getPage(n)
+        const l = await readLayout(page as never, pdfjs.OPS as unknown as Record<string, number>)
+        return findPanels(l.size, l.images, l.texts, n)
+      } catch {
+        return null
+      }
+    })()
+    m.set(n, p)
+  }
+  return p
+}
+
+/** Renders part of a page (for example the model photo) to a JPEG. */
+export async function renderCrop(doc: PDFDocumentProxy, n: number, box: Box, width = 360): Promise<Blob | undefined> {
+  const page = await doc.getPage(n)
+  const scale = width / box.w
+  const viewport = page.getViewport({ scale, offsetX: -box.x * scale, offsetY: -box.y * scale })
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(box.w * scale)
+  canvas.height = Math.round(box.h * scale)
+  await page.render({ canvas, viewport }).promise
+  return new Promise((resolve) => canvas.toBlob((b) => resolve(b ?? undefined), 'image/jpeg', 0.82))
 }

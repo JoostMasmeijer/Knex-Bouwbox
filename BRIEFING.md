@@ -28,8 +28,13 @@ knoppen, weinig tekst. Hobbyproject, geen App Store, €0.
 
 1. **LEGO Builder is gebouwd op digitale bouwbestanden, wij op gedrukte pagina's.** LEGO toont per
    stap één beeld met precies de onderdelen van die stap, en een 3D-model. Een K'NEX-pagina bevat
-   3 tot 7 stappen op een liggend vel. Losse stappen herkennen vraagt beeldherkenning; dat doen we
-   niet. De app wordt dus "een heel goede boekjeslezer", geen stap-voor-stap-bouwer.
+   3 tot 7 stappen op een liggend vel. Sinds 0.2 knipt de app een pagina toch in losse stappen,
+   zonder beeldherkenning: de PDF vertelt waar de plaatjes staan en waar de grote stapnummers
+   staan. Dat werkt goed bij de 35/70-modellenboekjes en redelijk bij de rest; anders toont de app
+   de hele pagina. **Echt 3D (draaibaar) en "welke onderdelen per stap" kan niet uit deze PDF's:**
+   de boekjes bevatten platte plaatjes, geen 3D-modellen, en K'NEX publiceert geen bouwbestanden.
+   Er bestaat alleen een losse onderdelenbibliotheek (STEP/STL); elk model zou met de hand
+   nagebouwd moeten worden in 3D. Dat is per model uren werk en valt buiten deze app.
 2. **Op een telefoon rechtop is een liggende pagina piepklein.** Dit was het grootste
    bruikbaarheidsprobleem in de proef. Oplossing, al gebouwd: op een staande telefoon toont de app
    elke pagina in twee helften, schermvullend in hoogte; ▶ gaat eerst naar de rechterhelft. Op een
@@ -75,13 +80,17 @@ knoppen, weinig tekst. Hobbyproject, geen App Store, €0.
 - [x] Modellen automatisch uit de inhoudsopgave, met springen naar een model
 - [x] Eigen PDF of link toevoegen
 - [x] Opslag-check
-- [ ] Online zetten op een eigen adres en testen op iPhone en iPad
+- [x] Online zetten op een eigen adres en testen op iPhone en iPad
 - [ ] Sets als label, import uit het prototype (één set met vijf boekjes, die allemaal in de catalogus staan)
 
-**Fase 2: LEGO-gevoel**
+**Fase 2: LEGO-gevoel (deels klaar in 0.2)**
 
+- [x] Stap voor stap: pagina's in losse stappen geknipt, met de modelfoto vooraan
+- [x] Kindermodus: ouder zet één model klaar; grote knoppen, voortgangsblokjes, feestscherm; slotje 3 s vasthouden
+- [x] Modelfoto's en Nederlandse modelnamen
+- [ ] Huisstijl: meerdere varianten ter keuze (na de functies)
 - Per model: niet begonnen, bezig, gelukt (met datum en foto), onderdelen tekort
-- Kindermodus: tegels met het plaatje van elk model (de eerste pagina van het model), geen verwijderknoppen
+- Kindermodus uitbreiden: kind kiest zelf uit een paar door de ouder gekozen modellen (tegels)
 - Modelnaam of pagina corrigeren; model zelf toevoegen bij boekjes zonder inhoudsopgave
 - Delen tussen apparaten via een bestand (AirDrop)
 - Overzicht: boekjes, modellen gebouwd

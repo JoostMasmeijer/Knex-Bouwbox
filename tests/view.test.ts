@@ -64,3 +64,27 @@ describe('half pages on an upright phone', () => {
     expect(halfView(page, phone, z, 1).x).toBeCloseTo(390 - w)
   })
 })
+
+import { frameView, pageFrames } from '../src/lib/view'
+
+describe('frames', () => {
+  it('shows the whole page at zoom 1', () => {
+    expect(frameView(page, phone, { x: 0, y: 0, w: 792, h: 612 }).zoom).toBeCloseTo(1)
+  })
+
+  it('zooms a step panel to fill the screen and centres it', () => {
+    const box = { x: 330, y: 60, w: 405, h: 302 }
+    const v = frameView(page, phone, box)
+    const s = fitScale(page, phone) * v.zoom
+    expect(box.w * s).toBeCloseTo(390) // fills the width of the phone
+    expect(v.zoom).toBeGreaterThan(1.9)
+  })
+
+  it('gives two halves on an upright phone and one frame on a tablet', () => {
+    expect(pageFrames(page, phone)).toHaveLength(2)
+    expect(pageFrames(page, { w: 1180, h: 680 })).toHaveLength(1)
+    const [l, r] = pageFrames(page, phone)
+    expect(frameView(page, phone, l).x).toBeCloseTo(0)
+    expect(frameView(page, phone, r).x).toBeCloseTo(halfView(page, phone, splitZoom(page, phone)!, 1).x)
+  })
+})
