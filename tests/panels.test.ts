@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findPanels, mergeBoxes, stepNumbers, type PageText } from '../src/lib/panels'
+import { findPanels, mergeBoxes, rangeLabels, stepNumbers, type PageText } from '../src/lib/panels'
 
 // Positions as measured on a real booklet page (792 x 612 pt, top-left origin):
 // model photo top left, steps 1-2 bottom middle, steps 3-7 top right, two result pictures.
@@ -58,5 +58,45 @@ describe('stepNumbers', () => {
 describe('mergeBoxes', () => {
   it('merges a photo with its frame but not neighbours', () => {
     expect(mergeBoxes([images[2], images[3], images[0]])).toHaveLength(2)
+  })
+})
+
+describe('rangeLabels', () => {
+  it('finds "1 - 7" in three pieces and "1-5" in one', () => {
+    const r = rangeLabels([t('1', 704, 480, 11, 4), t('-', 716, 481, 20, 7), t('5', 730, 480, 11, 5), t('1-3', 50, 100, 10, 15)])
+    expect(r.map((x) => [x.lo.str, x.hi.str])).toEqual([['1', '5'], ['1', '3']])
+  })
+})
+
+describe('stepNumbers, other booklets', () => {
+  it('leaves out "1 - 4" labels even when they are as big as part counts', () => {
+    const list = [
+      t('4', 231, 452, 21), t('5', 700, 82, 21),
+      t('1', 73, 179, 11, 4), t('-', 86, 181, 20, 7), t('4', 100, 179, 11, 5),
+      t('1', 67, 287, 11, 4), t('-', 79, 289, 20, 7), t('3', 93, 287, 11, 5),
+      t('1', 425, 156, 11, 4), t('-', 438, 157, 20, 7), t('4', 452, 156, 11, 5),
+    ]
+    expect(stepNumbers(list, { w: 792, h: 504 }, 11).map((x) => x.str)).toEqual(['4', '5'])
+  })
+  it('prefers big step numbers over many small part counts, allowing small size differences', () => {
+    const list = [
+      t('17', 159, 177, 21.8), t('18', 448, 150, 23), t('19', 233, 303, 21.8), t('20', 449, 298, 20.9),
+      ...['4', '4', '6', '2', '10', '8', '4', '16'].map((v, i) => t(v, 27, 47 + i * 13, 9)),
+    ]
+    expect(stepNumbers(list, { w: 792, h: 612 }, 12).map((x) => x.str).sort()).toEqual(['17', '18', '19', '20'])
+  })
+})
+
+describe('findPanels, finished model at the end', () => {
+  it('puts the model photo last when the steps on the page do not start at 1', () => {
+    const imgs = [{ x: 20, y: 20, w: 300, h: 200 }, { x: 20, y: 260, w: 300, h: 200 }, { x: 420, y: 300, w: 250, h: 180 }]
+    const txt = [t('4', 30, 40, 20), t('5', 30, 280, 20), t('Hammock', 430, 290, 18, 80)]
+    const p = findPanels({ w: 792, h: 612 }, imgs, txt, 9)!
+    expect(p.map((x) => (x.final ? 'klaar' : x.hero ? 'foto' : x.steps.join(',')))).toEqual(['4', '5', 'klaar'])
+  })
+  it('skips a parts list full of numbers', () => {
+    const imgs = [{ x: 20, y: 20, w: 700, h: 500 }]
+    const txt = ['1', '2', '4', '6', '9', '13', '17', '40', '43', '62', '88'].map((v, i) => t(v, 30 + i * 60, 40, 14))
+    expect(findPanels({ w: 792, h: 612 }, imgs, txt, 3)).toBeNull()
   })
 })

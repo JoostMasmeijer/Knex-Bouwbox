@@ -37,10 +37,22 @@ export interface Thumb {
   blob?: Blob
 }
 
+export type BuildStatus = 'gelukt' | 'tekort'
+
+/** How building a model went, per model (`${bookId}:${page}`, like Thumb). */
+export interface Progress {
+  id: string
+  bookId: string
+  page: number
+  status: BuildStatus
+  at: number
+}
+
 export const db = new Dexie('knex-bouwbox') as Dexie & {
   books: EntityTable<Book, 'id'>
   files: EntityTable<StoredFile, 'id'>
   thumbs: EntityTable<Thumb, 'id'>
+  progress: EntityTable<Progress, 'id'>
 }
 
 db.version(1).stores({
@@ -52,6 +64,15 @@ db.version(2).stores({
   files: 'id',
   thumbs: 'id',
 })
+db.version(3)
+  .stores({
+    books: 'id, code, openedAt, addedAt',
+    files: 'id',
+    thumbs: 'id',
+    progress: 'id, bookId, at',
+  })
+  // Model photos are found better now: make them again.
+  .upgrade((tx) => tx.table('thumbs').clear())
 
 export const thumbId = (bookId: string, page: number) => `${bookId}:${page}`
 
@@ -72,9 +93,10 @@ export async function forgetFile(book: Book) {
 }
 
 export async function deleteBook(book: Book) {
-  await db.transaction('rw', db.books, db.files, db.thumbs, async () => {
+  await db.transaction('rw', [db.books, db.files, db.thumbs, db.progress], async () => {
     if (book.fileId) await db.files.delete(book.fileId)
     await db.thumbs.where('id').startsWith(book.id + ':').delete()
+    await db.progress.where('bookId').equals(book.id).delete()
     await db.books.delete(book.id)
   })
 }
@@ -88,4 +110,10 @@ export async function askPersistent(): Promise<boolean | undefined> {
   } catch {
     return undefined
   }
+}
+
+export async function setProgress(bookId: string, page: number, status: BuildStatus | undefined) {
+  const id = thumbId(bookId, page)
+  if (!status) await db.progress.delete(id)
+  else await db.progress.put({ id, bookId, page, status, at: Date.now() })
 }

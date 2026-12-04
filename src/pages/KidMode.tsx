@@ -53,7 +53,7 @@ export function KidMode({ task }: { task: KidTask }) {
   } else if (screen === 'start') {
     body = (
       <div className="kid-center">
-        <ModelThumb bookId={task.bookId} page={task.page} doc={doc} className="kid-hero" />
+        <ModelThumb bookId={task.bookId} page={task.page} endPage={task.endPage} doc={doc} className="kid-hero" />
         <h1 className="kid-name">{name}</h1>
         <button className="kid-go" onClick={() => setScreen('build')} aria-label="Begin met bouwen">▶</button>
       </div>
@@ -65,7 +65,7 @@ export function KidMode({ task }: { task: KidTask }) {
           <i key={i} style={{ left: `${(i * 37) % 100}%`, background: COLORS[i % COLORS.length], animationDelay: `${(i % 8) * 0.15}s` }} />
         ))}</div>
         <div className="kid-stars" aria-label="Klaar!">⭐⭐⭐</div>
-        <ModelThumb bookId={task.bookId} page={task.page} doc={doc} className="kid-hero" />
+        <ModelThumb bookId={task.bookId} page={task.page} endPage={task.endPage} doc={doc} className="kid-hero" />
         <h1 className="kid-name">Klaar!</h1>
         <button className="kid-again" onClick={restart} aria-label="Nog een keer">↺</button>
       </div>
@@ -109,7 +109,7 @@ export function KidMode({ task }: { task: KidTask }) {
       <header className="kid-top">
         {screen === 'build' && doc ? (
           <button className="kid-mini" onClick={() => setScreen('start')} aria-label="Zo wordt het">
-            <ModelThumb bookId={task.bookId} page={task.page} doc={doc} className="kid-mini-img" />
+            <ModelThumb bookId={task.bookId} page={task.page} endPage={task.endPage} doc={doc} className="kid-mini-img" />
           </button>
         ) : <span />}
         {lock}

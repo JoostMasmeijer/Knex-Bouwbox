@@ -7,29 +7,36 @@ import { Logo } from './Logo'
 // One picture at a time, so a long model list does not freeze a phone.
 let queue: Promise<unknown> = Promise.resolve()
 
-/** Makes (once) and stores the photo of a finished model: the framed picture on its first page. */
-export function ensureThumb(doc: PDFDocumentProxy, bookId: string, page: number): Promise<void> {
+/**
+ * Makes (once) and stores the photo of a finished model: the framed picture on its
+ * first page, or else the photo of the finished model after its last step.
+ */
+export function ensureThumb(doc: PDFDocumentProxy, bookId: string, page: number, endPage = page): Promise<void> {
   const id = thumbId(bookId, page)
   const job = queue.then(async () => {
     if (await db.thumbs.get(id)) return
-    const panels = await pagePanels(doc, page)
-    const hero = panels?.find((p) => p.hero)
-    const pg = await doc.getPage(page)
+    let at = page
+    let photo = (await pagePanels(doc, page))?.find((p) => p.hero)
+    for (let p = page + 1; !photo && p <= Math.min(endPage, page + 6, doc.numPages); p++) {
+      const found = (await pagePanels(doc, p))?.find((x) => x.hero || x.final)
+      if (found) { photo = found; at = p }
+    }
+    const pg = await doc.getPage(at)
     const v = pg.getViewport({ scale: 1 })
-    const box = hero?.box ?? { x: 0, y: 0, w: v.width, h: v.height }
-    const blob = await renderCrop(doc, page, box, 400)
+    const box = photo?.box ?? { x: 0, y: 0, w: v.width, h: v.height }
+    const blob = await renderCrop(doc, at, box, 400)
     await db.thumbs.put({ id, blob })
   }).catch(() => {})
   queue = job
   return job
 }
 
-export function ModelThumb({ bookId, page, doc, className = 'mthumb' }: { bookId: string; page: number; doc?: PDFDocumentProxy; className?: string }) {
+export function ModelThumb({ bookId, page, endPage, doc, className = 'mthumb' }: { bookId: string; page: number; endPage?: number; doc?: PDFDocumentProxy; className?: string }) {
   const thumb = useLiveQuery(() => db.thumbs.get(thumbId(bookId, page)), [bookId, page])
   const [url, setUrl] = useState<string>()
   useEffect(() => {
-    if (thumb === undefined && doc) ensureThumb(doc, bookId, page)
-  }, [thumb, doc, bookId, page])
+    if (thumb === undefined && doc) ensureThumb(doc, bookId, page, endPage)
+  }, [thumb, doc, bookId, page, endPage])
   useEffect(() => {
     if (!thumb?.blob) { setUrl(undefined); return }
     const u = URL.createObjectURL(thumb.blob)

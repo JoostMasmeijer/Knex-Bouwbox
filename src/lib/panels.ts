@@ -15,6 +15,8 @@ export interface Panel {
   steps: number[]
   /** The photo of the finished model, at the start of a model. */
   hero?: boolean
+  /** The photo of the finished model, after its last step. */
+  final?: boolean
 }
 
 const area = (b: Box) => b.w * b.h
@@ -66,18 +68,45 @@ export function mergeBoxes(boxes: Box[], minShare = 0.3): Box[] {
 }
 
 const DIGITS = /^\d{1,2}$/
+const DASH = /^[-–]$/
+
+/** A label like "1 - 7" under a picture of the model so far. */
+export interface RangeLabel { lo: PageText; hi: PageText }
+
+/** Finds "a - b" labels: a number, a dash and a number on one line, close together. */
+export function rangeLabels(texts: PageText[]): RangeLabel[] {
+  const digits = texts.filter((t) => DIGITS.test(t.str.trim()))
+  const out: RangeLabel[] = []
+  for (const d of texts.filter((t) => DASH.test(t.str.trim()))) {
+    const line = (t: PageText) => Math.abs(t.y - d.y) < 6
+    const lo = digits
+      .filter((t) => line(t) && t.x + t.w <= d.x + 2 && d.x - (t.x + t.w) < 20)
+      .sort((a, b) => b.x - a.x)[0]
+    const hi = digits
+      .filter((t) => line(t) && t.x >= d.x + d.w - 2 && t.x - (d.x + d.w) < 20)
+      .sort((a, b) => a.x - b.x)[0]
+    if (lo && hi && Number(lo.str) < Number(hi.str)) out.push({ lo, hi })
+  }
+  // Also "1-5" as one piece of text.
+  for (const t of texts) {
+    const m = /^(\d{1,2})\s*[-–]\s*(\d{1,2})$/.exec(t.str.trim())
+    if (m && Number(m[1]) < Number(m[2])) out.push({ lo: { ...t, str: m[1] }, hi: { ...t, str: m[2], x: t.x + t.w } })
+  }
+  return out
+}
 
 /**
  * Step numbers: whole numbers in the most common "big" size on the page.
- * Leaves out the page number, part counts (small) and multipliers like "x2".
+ * Leaves out the page number, "1 - 7" labels and multipliers like "x2".
  */
 export function stepNumbers(texts: PageText[], page: { w: number; h: number }, pageNumber?: number): PageText[] {
+  const inLabel = new Set(rangeLabels(texts).flatMap((r) => [r.lo, r.hi]))
   const isMultiplier = (t: PageText) =>
     texts.some((o) => /^x$/i.test(o.str.trim()) && Math.abs(o.y - t.y) < t.size && t.x - (o.x + o.w) < 8 && t.x >= o.x)
   const nearEdge = (t: PageText) => t.y < 40 || t.y > page.h - 40
   const candidates = texts.filter((t) => {
     if (!DIGITS.test(t.str.trim()) || t.size < 11 || t.size > 26) return false
-    if (isMultiplier(t)) return false
+    if (inLabel.has(t) || isMultiplier(t)) return false
     if (pageNumber !== undefined && Number(t.str) === pageNumber && nearEdge(t)) return false
     return true
   })
@@ -86,27 +115,17 @@ export function stepNumbers(texts: PageText[], page: { w: number; h: number }, p
   for (const t of candidates) {
     if (!unique.some((u) => u.str.trim() === t.str.trim() && Math.abs(u.x - t.x) < 4 && Math.abs(u.y - t.y) < 4)) unique.push(t)
   }
-  const bySize = new Map<number, PageText[]>()
-  for (const t of unique) {
-    const k = Math.round(t.size * 2) / 2
-    bySize.set(k, [...(bySize.get(k) ?? []), t])
-  }
-  let best: PageText[] = []
-  for (const [size, list] of bySize) {
-    const bestSize = best.length ? Math.round(best[0].size * 2) / 2 : 0
-    if (list.length > best.length || (list.length === best.length && size > bestSize)) best = list
-  }
-  return best
+  // Step numbers are the biggest numbers on the page (sizes differ a little);
+  // part counts are clearly smaller.
+  const max = Math.max(0, ...unique.map((t) => t.size))
+  return unique.filter((t) => t.size >= 0.85 * max)
 }
 
-/** "1 - 7" under a result picture: the last step it shows. */
-function resultOf(box: Box, texts: PageText[]): number | undefined {
-  const small = texts.filter((t) => DIGITS.test(t.str.trim()) && t.size < 11 && dist(box, t.x, t.y) < 24)
-  const dash = texts.filter((t) => /^[-–]$/.test(t.str.trim()) && dist(box, t.x, t.y) < 24)
+/** The last step a result picture shows, from the "1 - 7" label near it. */
+function resultOf(box: Box, labels: RangeLabel[]): number | undefined {
   let best: number | undefined
-  for (const d of dash) {
-    const after = small.filter((t) => Math.abs(t.y - d.y) < 6 && t.x > d.x && t.x - d.x < 30)
-    for (const a of after) best = Math.max(best ?? 0, Number(a.str))
+  for (const r of labels) {
+    if (dist(box, r.lo.x, r.lo.y) < 24 || dist(box, r.hi.x, r.hi.y) < 24) best = Math.max(best ?? 0, Number(r.hi.str))
   }
   return best
 }
@@ -166,13 +185,21 @@ export function findPanels(page: { w: number; h: number }, images: Box[], texts:
   const kept = clusters.filter((c) => c.hero || c.steps.length || area(c.box) > 0.015 * pageArea)
   if (!kept.length || kept.length > 12) return null
   if (!kept.some((c) => c.steps.length)) return null
+  // A parts list or an index has many numbers that are not consecutive steps.
+  const all = [...new Set(kept.flatMap((c) => c.steps))]
+  if (all.length > 10 || Math.max(...all) - Math.min(...all) > 3 * all.length) return null
 
+  const labels = rangeLabels(texts)
+  // A model photo on a page whose steps do not start at 1 shows the finished
+  // model at the end of the building steps (some booklets repeat it there).
+  const first = Math.min(...kept.flatMap((c) => c.steps))
+  const final = first > 1
   // Building order: model photo first, then by step number; a result picture
   // ("1 - 7") comes right after its last step; anything else in reading order.
   const order = (c: (typeof kept)[number], i: number): number => {
-    if (c.hero) return -1
+    if (c.hero) return final ? 10000 : -1
     if (c.steps.length) return Math.min(...c.steps)
-    const r = resultOf(c.box, texts)
+    const r = resultOf(c.box, labels)
     if (r !== undefined) return r + 0.5
     return 1000 + i
   }
@@ -180,5 +207,10 @@ export function findPanels(page: { w: number; h: number }, images: Box[], texts:
   return reading
     .map((c, i) => ({ c, k: order(c, i) }))
     .sort((a, b) => a.k - b.k)
-    .map(({ c }) => ({ box: pad(c.box, 8, page), steps: [...new Set(c.steps)].sort((a, b) => a - b), hero: c.hero || undefined }))
+    .map(({ c }) => ({
+      box: pad(c.box, 8, page),
+      steps: [...new Set(c.steps)].sort((a, b) => a - b),
+      hero: (c.hero && !final) || undefined,
+      final: (c.hero && final) || undefined,
+    }))
 }

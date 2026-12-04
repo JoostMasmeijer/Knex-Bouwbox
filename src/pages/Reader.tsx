@@ -78,7 +78,9 @@ function ReaderView({ book, doc, startPage }: { book: Book; doc: PDFDocumentProx
   const steps = info?.panel?.steps ?? []
   const where = info?.panel?.hero
     ? 'zo wordt het'
-    : steps.length
+    : info?.panel?.final
+      ? 'klaar!'
+      : steps.length
       ? `stap ${steps[0]}${steps.length > 1 ? `–${steps[steps.length - 1]}` : ''}`
       : info?.panel
         ? 'zo ziet het er nu uit'
@@ -129,7 +131,7 @@ function ReaderView({ book, doc, startPage }: { book: Book; doc: PDFDocumentProx
               {models.map((m) => (
                 <li key={m.page} className={model === m ? 'here' : undefined}>
                   <button className="model" onClick={() => { setSheet(null); viewer.current?.goTo(m.page) }}>
-                    {!m.ideasOnly && <ModelThumb bookId={book.id} page={m.page} doc={doc} />}
+                    {!m.ideasOnly && <ModelThumb bookId={book.id} page={m.page} endPage={m.endPage} doc={doc} />}
                     <span className="mname">
                       {toDutch(m.name)}
                       <small>{toDutch(m.name) !== m.name ? `${m.name} · ` : ''}{m.ideasOnly ? 'alleen foto’s' : m.endPage > m.page ? `blz. ${m.page}–${m.endPage}` : `blz. ${m.page}`}</small>
@@ -153,7 +155,7 @@ function ReaderView({ book, doc, startPage }: { book: Book; doc: PDFDocumentProx
               <h2>{toDutch(sheet.kid.name)} klaarzetten</h2>
               <button className="x" onClick={() => setSheet('models')} aria-label="Sluiten">×</button>
             </div>
-            <ModelThumb bookId={book.id} page={sheet.kid.page} doc={doc} className="kidpreview" />
+            <ModelThumb bookId={book.id} page={sheet.kid.page} endPage={sheet.kid.endPage} doc={doc} className="kidpreview" />
             <ul className="steps-explain">
               <li>Je kind ziet alleen dit model, stap voor stap, met grote knoppen.</li>
               <li>Terug naar de gewone app: houd het <strong>slotje</strong> rechtsboven 3 tellen vast.</li>
