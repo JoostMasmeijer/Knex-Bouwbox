@@ -24,7 +24,7 @@ export function ensureThumb(doc: PDFDocumentProxy, bookId: string, page: number,
     const pg = await doc.getPage(at)
     const v = pg.getViewport({ scale: 1 })
     const box = photo?.box ?? { x: 0, y: 0, w: v.width, h: v.height }
-    const blob = await renderCrop(doc, at, box, 400)
+    const blob = await renderCrop(doc, at, box, 640)
     await db.thumbs.put({ id, blob })
   }).catch(() => {})
   queue = job

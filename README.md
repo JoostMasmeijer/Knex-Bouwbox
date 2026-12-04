@@ -4,7 +4,18 @@ Een web-app (PWA) voor K'NEX-bouwboekjes: zoek het boekje van je set, open het i
 en lees het daarna ook zonder internet. De app onthoudt de bladzijde en vindt de modellen
 uit de inhoudsopgave, zodat je met één tik bij "de dinosaurus" bent.
 
-## Wat werkt (proefversie 0.2)
+## Wat werkt (proefversie 0.3)
+
+Nieuw in 0.3:
+
+- **Kinderlijst**: zet meerdere modellen klaar (uit verschillende boekjes). Het kind kiest zelf
+  een grote fototegel; klaar = ster, begonnen = moersleutel. Start via "Voor de kinderen" op het
+  beginscherm. Eén model starten kan nog steeds direct.
+- **Hoe ging het?** Per model "Gelukt" of "Onderdelen tekort": in de modellenlijst, of in een balk
+  bij de laatste stap. Klaar in de kindermodus telt als gelukt. Beginscherm: plank "Gebouwd".
+- **Betere stappenherkenning** in de andere boekjes (labels "1 - 7", onderdelenaantallen,
+  eindfoto's): fouten in de stapvolgorde over 20 boekjes van 197 naar 24 (van ~1200 stappen).
+- **Huisstijl op proef**: vier stijlen (Bouwkoffer, Bouwplaat, Zacht, Stripboek), te kiezen onder ⚙︎.
 
 Nieuw in 0.2:
 

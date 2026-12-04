@@ -83,17 +83,17 @@ knoppen, weinig tekst. Hobbyproject, geen App Store, €0.
 - [x] Online zetten op een eigen adres en testen op iPhone en iPad
 - [ ] Sets als label, import uit het prototype (één set met vijf boekjes, die allemaal in de catalogus staan)
 
-**Fase 2: LEGO-gevoel (deels klaar in 0.2)**
+**Fase 2: LEGO-gevoel (grotendeels klaar in 0.3)**
 
-- [x] Stap voor stap: pagina's in losse stappen geknipt, met de modelfoto vooraan
+- [x] Stap voor stap: pagina's in losse stappen geknipt, met de modelfoto vooraan (0.2; beter in 0.3)
 - [x] Kindermodus: ouder zet één model klaar; grote knoppen, voortgangsblokjes, feestscherm; slotje 3 s vasthouden
 - [x] Modelfoto's en Nederlandse modelnamen
-- [ ] Huisstijl: meerdere varianten ter keuze (na de functies)
-- Per model: niet begonnen, bezig, gelukt (met datum en foto), onderdelen tekort
-- Kindermodus uitbreiden: kind kiest zelf uit een paar door de ouder gekozen modellen (tegels)
-- Modelnaam of pagina corrigeren; model zelf toevoegen bij boekjes zonder inhoudsopgave
-- Delen tussen apparaten via een bestand (AirDrop)
-- Overzicht: boekjes, modellen gebouwd
+- [x] Kinderlijst: ouder kiest meerdere modellen, kind kiest zelf een fototegel (0.3)
+- [x] Per model: gelukt (met datum) of onderdelen tekort; plank "Gebouwd" (0.3)
+- [x] Huisstijl: vier varianten op proef, te kiezen onder ⚙︎ (0.3) — keuze volgt na testen
+- [ ] Foto van het eigen bouwwerk bij "Gelukt"
+- [ ] Modelnaam of pagina corrigeren; model zelf toevoegen bij boekjes zonder inhoudsopgave
+- [ ] Delen tussen apparaten via een bestand (AirDrop)
 
 **Fase 3: ooit**
 
@@ -103,6 +103,7 @@ knoppen, weinig tekst. Hobbyproject, geen App Store, €0.
 
 ## Open vragen
 
+- [ ] Welke huisstijl (of welke mix)? Daarna: één stijl afmaken, icoon en opstartscherm erbij.
 - [ ] Draaien de iPhones en iPads van het gezin iOS 18.4 of nieuwer (voor "scherm blijft aan")?
 - [ ] Welke boekjes horen bij de vintage koffer? Weet iemand de oorspronkelijke sets?
 - [ ] Blijft het prototype in gebruik na de import?
