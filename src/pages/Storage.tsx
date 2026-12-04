@@ -1,6 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
+import { Logo } from '../components/Logo'
 import { askPersistent, db, deleteBook, forgetFile, type Book } from '../lib/db'
+import { getTheme, setTheme, THEMES, useSetting } from '../lib/settings'
 
 const mb = (bytes?: number) => bytes == null ? '–' : `${(bytes / 1024 / 1024).toLocaleString('nl-NL', { maximumFractionDigits: 1 })} MB`
 
@@ -35,6 +37,7 @@ export function Storage() {
 
   return (
     <>
+      <StylePicker />
       <h1 className="section">Opslag-check</h1>
       <p className="mute">Deze pagina laat zien wat dit apparaat de app geeft. Handig om te testen op iPhone en iPad.</p>
       {check && (
@@ -77,5 +80,34 @@ function Row({ ok, label, help }: { ok?: boolean; label: string; help: string })
       <span className={'dot ' + (ok === true ? 'yes' : ok === false ? 'no' : 'unk')} aria-hidden="true">{ok === true ? '✓' : ok === false ? '!' : '?'}</span>
       <span><strong>{label}</strong><small>{help}</small></span>
     </li>
+  )
+}
+
+/** Try the house styles: each card is a small live preview in that style. */
+function StylePicker() {
+  const current = useSetting(getTheme)
+  return (
+    <section aria-labelledby="stijl">
+      <h1 className="section" id="stijl">Stijl <span className="count">proef</span></h1>
+      <p className="mute">Kies hoe de app eruitziet. Probeer ze gerust allemaal, ook in de kindermodus.</p>
+      <div className="styles">
+        {THEMES.map((t) => (
+          <button key={t.id} className="stylecard" data-theme={t.id} aria-pressed={current === t.id} onClick={() => setTheme(t.id)}>
+            <span className="sp-bar"><Logo size={26} /><b>Bouwbox</b></span>
+            <span className="sp-body">
+              <span className="sp-kid">
+                {[1, 2, 3].map((i) => <span key={i} className="sp-tile" style={{ ['--c' as string]: `var(--k${i})` }} />)}
+                <span className="sp-go">▶</span>
+              </span>
+              <span className="sp-btn">Start</span>
+            </span>
+            <span className="sp-text">
+              <strong>{t.name}{current === t.id ? ' ✓' : ''}</strong>
+              <small>{t.about}</small>
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
   )
 }

@@ -23,7 +23,7 @@ export interface KidSession {
   current?: number
 }
 
-const KEYS = { mode: 'bouwbox.mode', kid: 'bouwbox.kid', kidList: 'bouwbox.kidlist' }
+const KEYS = { mode: 'bouwbox.mode', kid: 'bouwbox.kid', kidList: 'bouwbox.kidlist', theme: 'bouwbox.theme' }
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 
@@ -34,6 +34,26 @@ function write(k: string, v: unknown) {
   if (v === undefined) localStorage.removeItem(k)
   else localStorage.setItem(k, JSON.stringify(v))
   emit()
+}
+
+/** House styles to try out. */
+export const THEMES = [
+  { id: 'bouwkoffer', name: 'Bouwkoffer', about: 'Geel en rood, zoals de K’NEX-koffer. Vrolijk en stevig.', bar: '#ffc40c' },
+  { id: 'bouwplaat', name: 'Bouwplaat', about: 'Donkerblauw met ruitjes, als een bouwtekening. Stoer, en de foto’s springen eruit.', bar: '#0a1f3a' },
+  { id: 'zacht', name: 'Zacht', about: 'Rustige zandkleuren en zachte schaduwen. Minder druk voor het oog.', bar: '#f7f3ec' },
+  { id: 'stripboek', name: 'Stripboek', about: 'Dikke zwarte lijnen en felle kleuren, als een stickerboek.', bar: '#4d9bff' },
+] as const
+export type ThemeId = (typeof THEMES)[number]['id']
+export const getTheme = (): ThemeId => {
+  const t = read<string>(KEYS.theme)
+  return THEMES.some((x) => x.id === t) ? (t as ThemeId) : 'bouwkoffer'
+}
+export const setTheme = (t: ThemeId) => { write(KEYS.theme, t); applyTheme() }
+/** Puts the chosen style on the page (also the colour of the phone's status bar). */
+export function applyTheme() {
+  const t = getTheme()
+  document.documentElement.dataset.theme = t
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', THEMES.find((x) => x.id === t)!.bar)
 }
 
 export const getMode = (): ReaderMode => read<ReaderMode>(KEYS.mode) ?? 'stappen'

@@ -12,15 +12,16 @@ import { useWakeLock } from '../lib/wakelock'
 // no reading needed, very large buttons, nothing that deletes or leaves.
 // A parent leaves by holding the lock for 3 seconds.
 
-const COLORS = ['#e02a2f', '#1f5fc4', '#ffc40c', '#1b9a4b', '#7a3fc0', '#f07a12']
+// The six K'NEX-like colours; a house style can change them (--k1 … --k6).
+const COLORS = [1, 2, 3, 4, 5, 6].map((i) => `var(--k${i})`)
 
 /** Four coloured tiles: "back to choosing", like the choose screen itself. */
 const TilesIcon = () => (
   <svg viewBox="0 0 40 40" aria-hidden="true" className="tiles-icon">
-    <rect x="3" y="3" width="15" height="15" rx="4" fill={COLORS[0]} />
-    <rect x="22" y="3" width="15" height="15" rx="4" fill={COLORS[1]} />
-    <rect x="3" y="22" width="15" height="15" rx="4" fill={COLORS[3]} />
-    <rect x="22" y="22" width="15" height="15" rx="4" fill={COLORS[5]} />
+    <rect x="3" y="3" width="15" height="15" rx="4" style={{ fill: COLORS[0] }} />
+    <rect x="22" y="3" width="15" height="15" rx="4" style={{ fill: COLORS[1] }} />
+    <rect x="3" y="22" width="15" height="15" rx="4" style={{ fill: COLORS[3] }} />
+    <rect x="22" y="22" width="15" height="15" rx="4" style={{ fill: COLORS[5] }} />
   </svg>
 )
 
