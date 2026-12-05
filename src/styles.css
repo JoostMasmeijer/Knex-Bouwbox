@@ -296,3 +296,15 @@ main { max-width: 1100px; margin: 0 auto; padding: 18px max(4vw, 14px) calc(env(
 .m3d-note { position: absolute; top: 8px; left: 10px; margin: 0; font-size: 12px; color: var(--mute); background: rgb(255 255 255 / .8); padding: 3px 8px; border-radius: 8px; pointer-events: none; }
 @media (max-width: 520px) { .m3d-part small { display: none; } .m3d .rbar { flex-wrap: nowrap; } .m3d .rtitle { flex-basis: auto; min-width: 0; } }
 .rbar .btn3d { background: var(--again); color: #fff; border-color: var(--again); font-weight: 800; }
+
+/* ---- 3D in child mode ---- */
+.kid3d { position: relative; display: flex; flex-direction: column; background: radial-gradient(120% 90% at 50% 30%, #fffdf6, #efe6d2); }
+.kid3d-canvas { position: relative; flex: 1; min-height: 0; touch-action: none; }
+.kid3d-canvas canvas { position: absolute; inset: 0; display: block; outline: none; }
+.kid3d-fill { flex: 1; }
+.kid3d-parts { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 10px; }
+.kid3d-part { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 3px solid var(--line); border-radius: 18px; padding: 6px 12px; box-shadow: var(--shadow-card); }
+.kid3d-part b { font-size: 28px; color: var(--ink); }
+.kid-hero.kid3d { display: flex; place-items: stretch; }
+.kid-switch { width: 72px; height: 64px; border-radius: 18px; border: 0; background: #fff; font-size: 34px; box-shadow: var(--shadow-btn); display: grid; place-items: center; }
+.cube-icon { width: 42px; height: 42px; }

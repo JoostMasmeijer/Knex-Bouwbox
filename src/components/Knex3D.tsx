@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { bounds, connectorById, frameOf, rodEnds, type Model3D, type Vec3 } from '../lib/knex3d'
+import { bounds, connectorById, frameOf, partsFor, rodEnds, type Model3D, type Vec3 } from '../lib/knex3d'
 
 // three.js view of a K'NEX model. Drag to turn it all the way round, pinch or
 // scroll to zoom. Parts of earlier steps stand still, the parts of this step
@@ -249,5 +249,24 @@ export function PartIcon({ part }: { part: Model3D['parts'][string] }) {
       <circle r="6.5" fill={part.color} stroke="rgb(0 0 0 / .25)" />
       <circle r="2" fill="rgb(0 0 0 / .2)" />
     </svg>
+  )
+}
+
+/** For child mode: the 3D model with, below it, the parts to take (pictures and numbers only). */
+export default function KidStage3D({ model, step, className }: { model: Model3D; step: number; className?: string }) {
+  const parts = step >= 1 && step <= model.steps ? partsFor(model, step) : []
+  return (
+    <div className={'kid3d ' + (className ?? '')}>
+      <Knex3D model={model} step={step} className="kid3d-canvas" />
+      {parts.length > 0 && (
+        <div className="kid3d-parts" aria-label="Pak deze onderdelen">
+          {parts.map(({ part, count }) => (
+            <span key={part.id} className="kid3d-part" aria-label={`${count} ${part.name}`}>
+              <PartIcon part={part} /><b>{count}</b>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

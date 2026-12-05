@@ -13,6 +13,8 @@ export interface KidTask {
   name: string
   /** Where the child is: page and step on that page. */
   pos?: { page: number; frame: number }
+  /** Step in the 3D view, when the model has one. */
+  step3d?: number
   done?: boolean
 }
 
@@ -65,7 +67,7 @@ export function updateKidModel(i: number, change: Partial<KidTask>) {
 
 /** Starts child mode with these models (one model: straight to building it). */
 export function startKid(models: KidTask[]) {
-  const clean = models.map(({ pos: _p, done: _d, ...m }) => m)
+  const clean = models.map(({ pos: _p, done: _d, step3d: _s, ...m }) => m)
   setKid({ models: clean, current: clean.length === 1 ? 0 : undefined })
 }
 

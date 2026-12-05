@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { FrameViewer, type FrameInfo, type FrameViewerHandle } from '../components/FrameViewer'
 import { ModelThumb } from '../components/ModelThumb'
+import { models3dFor } from '../data/models3d'
 import { toDutch } from '../data/names-nl'
 import { setProgress } from '../lib/db'
 import { go } from '../lib/route'
@@ -12,6 +13,9 @@ import { useWakeLock } from '../lib/wakelock'
 // no reading needed, very large buttons, nothing that deletes or leaves.
 // A parent leaves by holding the lock for 3 seconds.
 
+// three.js is large: load the 3D view only for a model that has one.
+const Stage3D = lazy(() => import('../components/Knex3D'))
+
 // The six K'NEX-like colours; a house style can change them (--k1 … --k6).
 const COLORS = [1, 2, 3, 4, 5, 6].map((i) => `var(--k${i})`)
 
@@ -22,6 +26,15 @@ const TilesIcon = () => (
     <rect x="22" y="3" width="15" height="15" rx="4" style={{ fill: COLORS[1] }} />
     <rect x="3" y="22" width="15" height="15" rx="4" style={{ fill: COLORS[3] }} />
     <rect x="22" y="22" width="15" height="15" rx="4" style={{ fill: COLORS[5] }} />
+  </svg>
+)
+
+/** A turning cube: "look in 3D". */
+const CubeIcon = () => (
+  <svg viewBox="0 0 40 40" aria-hidden="true" className="cube-icon">
+    <path d="M20 4 35 12 20 20 5 12Z" fill="var(--k2)" />
+    <path d="M5 12 20 20v16L5 28Z" fill="var(--k1)" />
+    <path d="M35 12 20 20v16l15-8Z" fill="var(--k3)" />
   </svg>
 )
 
@@ -98,6 +111,12 @@ function KidBuild({ index, task, lock, onHome }: { index: number; task: KidTask;
   const [info, setInfo] = useState<FrameInfo>()
   // Where to start: read once, so saving the position does not move the viewer.
   const [start, setStart] = useState(() => getKid()?.models[index]?.pos ?? { page: task.page, frame: 0 })
+  // A model rebuilt in 3D: the child builds in 3D (turn it, zoom in); the booklet is one tap away.
+  const m3d = book ? models3dFor(book.code, task.page, task.endPage)[0] : undefined
+  const [view, setView] = useState<'3d' | 'boek'>('3d')
+  const use3d = !!m3d && view === '3d'
+  const [step3d, setStep3dState] = useState(() => getKid()?.models[index]?.step3d ?? 1)
+  const setStep3d = (s: number) => { setStep3dState(s); updateKidModel(index, { step3d: s }) }
 
   const onChange = useCallback((i: FrameInfo) => {
     setInfo(i)
@@ -109,8 +128,9 @@ function KidBuild({ index, task, lock, onHome }: { index: number; task: KidTask;
     setScreen('done')
   }, [index, task.bookId, task.page, task.name])
   const restart = () => {
-    updateKidModel(index, { pos: undefined, done: false })
+    updateKidModel(index, { pos: undefined, done: false, step3d: undefined })
     setStart({ page: task.page, frame: 0 })
+    setStep3dState(1)
     setScreen('start')
   }
 
@@ -121,6 +141,10 @@ function KidBuild({ index, task, lock, onHome }: { index: number; task: KidTask;
 
   const name = toDutch(task.name)
   const photo = (cls: string) => <ModelThumb bookId={task.bookId} page={task.page} endPage={task.endPage} doc={doc} className={cls} />
+  // The finished model, turning slowly; the photo while three.js loads.
+  const hero = () => m3d
+    ? <Suspense fallback={photo('kid-hero')}><Stage3D model={m3d} step={m3d.steps + 1} className="kid-hero" /></Suspense>
+    : photo('kid-hero')
 
   let body: React.ReactNode
   if (book === null || phase.kind === 'error') {
@@ -136,7 +160,7 @@ function KidBuild({ index, task, lock, onHome }: { index: number; task: KidTask;
   } else if (screen === 'start') {
     body = (
       <div className="kid-center">
-        {photo('kid-hero')}
+        {hero()}
         <h1 className="kid-name">{name}</h1>
         <button className="kid-go" onClick={build} aria-label="Begin met bouwen">▶</button>
       </div>
@@ -148,13 +172,36 @@ function KidBuild({ index, task, lock, onHome }: { index: number; task: KidTask;
           <i key={i} style={{ left: `${(i * 37) % 100}%`, background: COLORS[i % COLORS.length], animationDelay: `${(i % 8) * 0.15}s` }} />
         ))}</div>
         <div className="kid-stars" aria-label="Klaar!">⭐⭐⭐</div>
-        {photo('kid-hero')}
+        {hero()}
         <h1 className="kid-name">Klaar!</h1>
         <div className="kid-row">
           <button className="kid-again" onClick={restart} aria-label="Nog een keer">↺</button>
           {onHome && <button className="kid-home" onClick={onHome} aria-label="Iets anders bouwen">{<TilesIcon />}</button>}
         </div>
       </div>
+    )
+  } else if (use3d && m3d) {
+    const at = Math.min(step3d, m3d.steps) - 1
+    const last = step3d >= m3d.steps
+    body = (
+      <>
+        <div className="kid-stage">
+          <Suspense fallback={<div className="kid-center"><div className="kid-spinner" aria-label="Even wachten" /></div>}>
+            <Stage3D model={m3d} step={step3d} className="kid3d-fill" />
+          </Suspense>
+        </div>
+        <footer className="kid-foot">
+          <button className="kid-back" onClick={() => setStep3d(step3d - 1)} disabled={step3d <= 1} aria-label="Terug">◀</button>
+          <div className="kid-progress" aria-label={`Stap ${at + 1} van ${m3d.steps}`}>
+            {Array.from({ length: m3d.steps }, (_, i) => (
+              <span key={i} className={i < at ? 'done' : i === at ? 'now' : ''} style={{ background: i <= at ? COLORS[i % COLORS.length] : undefined }} />
+            ))}
+          </div>
+          <button className={'kid-next' + (last ? ' finish' : '')} onClick={() => (last ? finish() : setStep3d(step3d + 1))} aria-label={last ? 'Klaar' : 'Verder'}>
+            {last ? '🏁' : '▶'}
+          </button>
+        </footer>
+      </>
     )
   } else {
     const total = info?.total
@@ -189,6 +236,11 @@ function KidBuild({ index, task, lock, onHome }: { index: number; task: KidTask;
         ) : onHome && screen === 'start' ? (
           <button className="kid-home small" onClick={onHome} aria-label="Iets anders kiezen">{<TilesIcon />}</button>
         ) : <span />}
+        {screen === 'build' && m3d && (
+          <button className="kid-switch" onClick={() => setView(use3d ? 'boek' : '3d')} aria-label={use3d ? 'Kijk in het boekje' : 'Kijk in 3D'}>
+            {use3d ? '📖' : <CubeIcon />}
+          </button>
+        )}
         {lock}
       </header>
       {body}
