@@ -15,7 +15,12 @@ Nieuw in 0.3:
   bij de laatste stap. Klaar in de kindermodus telt als gelukt. Beginscherm: plank "Gebouwd".
 - **Betere stappenherkenning** in de andere boekjes (labels "1 - 7", onderdelenaantallen,
   eindfoto's): fouten in de stapvolgorde over 20 boekjes van 197 naar 24 (van ~1200 stappen).
-- **Huisstijl op proef**: vier stijlen (Bouwkoffer, Bouwplaat, Zacht, Stripboek), te kiezen onder ⚙︎.
+- **Huisstijl**: Bouwkoffer (geel en rood), gekozen na een proef met vier stijlen.
+- **3D (proef)**: het IJshoorntje (35 Model Ultimate, blz. 4) is nagebouwd als echt 3D-model: rondom
+  draaien, zoomen, stap voor stap met de nieuwe onderdelen die invliegen, en per stap wat je moet pakken.
+  Knop **3D** in de lezer, of direct `#/3d/12418-ijshoorntje`. Modellen staan in `src/data/models3d.ts`
+  als verbindingsstukken en staven; `src/lib/knex3d.ts` controleert ze tegen de K'NEX-maten
+  (sleuven per 45°, staaflengtes per √2), zodat een fout nagebouwd model de test laat falen.
 
 Nieuw in 0.2:
 

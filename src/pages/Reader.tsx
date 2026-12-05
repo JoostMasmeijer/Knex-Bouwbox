@@ -1,3 +1,4 @@
+import { models3dFor } from '../data/models3d'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useRef, useState } from 'react'
 import { FrameViewer, type FrameInfo, type FrameViewerHandle } from '../components/FrameViewer'
@@ -73,6 +74,7 @@ function ReaderView({ book, doc, startPage }: { book: Book; doc: PDFDocumentProx
   const page = info?.page ?? start.page
   const model = modelAt(models, page)
   const modelName = model && !model.ideasOnly ? toDutch(model.name) : undefined
+  const model3d = model && !model.ideasOnly ? models3dFor(book.code, model.page, model.endPage)[0] : undefined
 
   const onChange = useCallback((i: FrameInfo) => {
     setInfo(i)
@@ -118,6 +120,7 @@ function ReaderView({ book, doc, startPage }: { book: Book; doc: PDFDocumentProx
           <button aria-pressed={mode === 'stappen'} onClick={() => setMode('stappen')}>Stappen</button>
           <button aria-pressed={mode === 'pagina'} onClick={() => setMode('pagina')}>Pagina</button>
         </div>
+        {model3d && <button className="btn sm btn3d" onClick={() => go({ name: 'model3d', id: model3d.id })} aria-label={`${toDutch(model3d.name)} in 3D bekijken`}>3D</button>}
         {models.length > 0 && <button className="btn sm" onClick={() => setSheet('models')}>Modellen</button>}
       </header>
 

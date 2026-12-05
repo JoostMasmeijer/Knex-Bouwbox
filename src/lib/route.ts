@@ -6,6 +6,7 @@ export type Route =
   | { name: 'catalog' }
   | { name: 'book'; id: string; page?: number }
   | { name: 'storage' }
+  | { name: 'model3d'; id: string }
 
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent)
@@ -13,6 +14,7 @@ export function parseRoute(hash: string): Route {
     const page = Number(parts[2])
     return { name: 'book', id: parts[1], page: Number.isInteger(page) && page > 0 ? page : undefined }
   }
+  if (parts[0] === '3d' && parts[1]) return { name: 'model3d', id: parts[1] }
   if (parts[0] === 'zoeken') return { name: 'catalog' }
   if (parts[0] === 'opslag') return { name: 'storage' }
   return { name: 'home' }
@@ -23,6 +25,7 @@ export function href(r: Route): string {
     case 'home': return '#/'
     case 'catalog': return '#/zoeken'
     case 'storage': return '#/opslag'
+    case 'model3d': return `#/3d/${encodeURIComponent(r.id)}`
     case 'book': return `#/boekje/${encodeURIComponent(r.id)}${r.page ? '/' + r.page : ''}`
   }
 }

@@ -164,7 +164,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 18px max(4vw, 14px) calc(env(
 .seg { display: flex; background: var(--seg-bg); border-radius: 12px; padding: 3px; flex: none; }
 .seg button { border: 0; background: transparent; min-height: 40px; padding: 0 10px; border-radius: 9px; font-weight: 700; font-size: 15px; color: var(--bar-ink2); }
 .seg button[aria-pressed=true] { background: var(--seg-on, #fff); color: var(--seg-on-ink, #1b1b1f); box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
-@media (max-width: 520px) { .rbar { flex-wrap: wrap; } .rtitle { flex-basis: calc(100% - 64px); } .seg { margin-left: 62px; } }
+@media (max-width: 520px) { .rbar { flex-wrap: wrap; } .rtitle { flex-basis: calc(100% - 64px); } }
 .reader .hint { bottom: calc(env(safe-area-inset-bottom) + 96px); position: absolute; }
 .models li { display: flex; gap: 8px; align-items: stretch; }
 .models li.here .model { border-color: var(--accent); }
@@ -277,3 +277,22 @@ main { max-width: 1100px; margin: 0 auto; padding: 18px max(4vw, 14px) calc(env(
 }
 .mname small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+
+/* ---- 3D model ---- */
+.m3d { background: radial-gradient(120% 90% at 50% 30%, #fffdf6, #efe6d2); }
+.tag3d { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 8px; background: var(--again); color: #fff; font-size: 13px; vertical-align: 2px; }
+.m3d-stage { position: relative; flex: 1; min-height: 0; }
+.m3d-canvas { position: absolute; inset: 0; touch-action: none; }
+.m3d-canvas canvas { display: block; width: 100%; height: 100%; outline: none; }
+.m3d-parts { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 10px; background: rgb(255 255 255 / .6); border-top: 2px solid var(--line); }
+.m3d-label { font-weight: 800; font-size: 18px; color: var(--ink); background: rgb(255 255 255 / .85); padding: 6px 10px; border-radius: 12px; }
+.m3d-part { display: inline-flex; align-items: center; gap: 6px; background: rgb(255 255 255 / .92); border: 2px solid var(--line); border-radius: 14px; padding: 4px 10px; box-shadow: var(--shadow-card); }
+.m3d-part b { font-size: 20px; }
+.m3d-part small { color: var(--mute); font-size: 13px; max-width: 110px; line-height: 1.2; }
+.m3d-foot { justify-content: space-between; padding-bottom: calc(env(safe-area-inset-bottom) + 8px); padding-top: 8px; }
+.m3d-steps { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.m3d-steps button { min-width: 48px; height: 48px; border-radius: 50%; border: 3px solid rgb(0 0 0 / .12); background: var(--bar-btn); color: var(--bar-ink); font-size: 20px; font-weight: 800; }
+.m3d-steps button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); transform: scale(1.12); }
+.m3d-note { position: absolute; top: 8px; left: 10px; margin: 0; font-size: 12px; color: var(--mute); background: rgb(255 255 255 / .8); padding: 3px 8px; border-radius: 8px; pointer-events: none; }
+@media (max-width: 520px) { .m3d-part small { display: none; } .m3d .rbar { flex-wrap: nowrap; } .m3d .rtitle { flex-basis: auto; min-width: 0; } }
+.rbar .btn3d { background: var(--again); color: #fff; border-color: var(--again); font-weight: 800; }

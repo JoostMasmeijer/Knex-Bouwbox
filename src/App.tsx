@@ -8,6 +8,8 @@ import { Logo } from './components/Logo'
 
 // The reader brings pdf.js (large); load it only when a booklet is opened.
 const Reader = lazy(() => import('./pages/Reader').then((m) => ({ default: m.Reader })))
+// The 3D viewer brings three.js; load it only when a 3D model is opened.
+const Model3DPage = lazy(() => import('./pages/Model3DPage').then((m) => ({ default: m.Model3DPage })))
 const KidMode = lazy(() => import('./pages/KidMode').then((m) => ({ default: m.KidMode })))
 
 export function App() {
@@ -19,6 +21,9 @@ export function App() {
   }
   if (route.name === 'book') {
     return <Suspense fallback={<div className="reader-msg"><p>Boekje openen…</p></div>}><Reader key={route.id} id={route.id} startPage={route.page} /></Suspense>
+  }
+  if (route.name === 'model3d') {
+    return <Suspense fallback={<div className="reader-msg"><p>3D laden…</p></div>}><Model3DPage key={route.id} id={route.id} /></Suspense>
   }
   return (
     <div className="shell">
