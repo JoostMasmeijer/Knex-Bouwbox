@@ -1,9 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { FrameViewer, type FrameInfo, type FrameViewerHandle } from '../components/FrameViewer'
-import { ModelThumb } from '../components/ModelThumb'
+import { ensureThumb, ModelThumb } from '../components/ModelThumb'
 import { models3dFor } from '../data/models3d'
 import { toDutch } from '../data/names-nl'
-import { setProgress } from '../lib/db'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db, setProgress, thumbId } from '../lib/db'
 import { go } from '../lib/route'
 import { listKids, reportBuild, useSession, type Kid } from '../lib/cloud'
 import { startForKid } from '../lib/family'
@@ -92,18 +93,30 @@ export function KidMode({ session }: { session: KidSession }) {
 /** Big photo tiles: the child picks what to build. A star shows what is finished. */
 function KidChooser({ session, lock }: { session: KidSession; lock: React.ReactNode }) {
   const done = session.models.filter((m) => m.done).length
+  // On a new tablet the photos are not there yet: fetch each booklet once and make them.
+  const ids = session.models.map((m) => thumbId(m.bookId, m.page))
+  const have = useLiveQuery(() => db.thumbs.bulkGet(ids), [ids.join('|')])
+  const missing = have ? [...new Set(session.models.filter((_, i) => !have[i]).map((m) => m.bookId))] : []
+  const [trouble, setTrouble] = useState<Record<string, string>>({})
   return (
     <div className="kid-screen kid-choose">
       <header className="kid-top">
         <div className="kid-stars-small" aria-label={`${done} klaar`}>{'⭐'.repeat(Math.min(done, 8))}</div>
         {lock}
       </header>
+      {missing.map((id) => (
+        <PhotoMaker key={id} bookId={id} models={session.models.filter((m) => m.bookId === id)}
+          onTrouble={(msg) => setTrouble((t) => (t[id] === msg ? t : { ...t, [id]: msg }))} />
+      ))}
       <div className={'kid-tiles n' + Math.min(session.models.length, 6)}>
         {session.models.map((m, i) => (
           <button key={m.bookId + ':' + m.page} className={'kid-tile' + (m.done ? ' done' : '')}
             style={{ ['--c' as string]: COLORS[i % COLORS.length] }}
             onClick={() => setKid({ ...session, current: i })} aria-label={toDutch(m.name) + (m.done ? ', klaar' : '')}>
-            <ModelThumb bookId={m.bookId} page={m.page} endPage={m.endPage} className="kid-tile-img" />
+            <ModelThumb bookId={m.bookId} page={m.page} endPage={m.endPage} className="kid-tile-img"
+              fallback={trouble[m.bookId]
+                ? <span className="kid-tile-wait"><span aria-hidden="true">📶</span><small>{trouble[m.bookId]}</small></span>
+                : <span className="kid-spinner small" aria-label="Even laden" />} />
             <span className="kid-tile-name">{toDutch(m.name)}</span>
             {m.done && <span className="kid-tile-star" aria-hidden="true">⭐</span>}
             {!m.done && m.pos && <span className="kid-tile-busy" aria-hidden="true">🔧</span>}
@@ -112,6 +125,26 @@ function KidChooser({ session, lock }: { session: KidSession; lock: React.ReactN
       </div>
     </div>
   )
+}
+
+/** Fetches a booklet (once, then it stays on this device) and makes the photos of its models. */
+function PhotoMaker({ bookId, models, onTrouble }: { bookId: string; models: KidTask[]; onTrouble: (msg: string) => void }) {
+  const { doc, phase, retry } = useBookDoc(bookId)
+  const tell = useRef(onTrouble)
+  tell.current = onTrouble
+  useEffect(() => {
+    if (doc) for (const m of models) ensureThumb(doc, m.bookId, m.page, m.endPage)
+  }, [doc, models])
+  useEffect(() => {
+    if (phase.kind !== 'error') return
+    tell.current('Het boekje komt niet binnen. Is er internet? Ik probeer het steeds opnieuw.')
+    // Try again when the tablet is back online.
+    const again = () => retry()
+    addEventListener('online', again)
+    const t = setInterval(again, 30000)
+    return () => { removeEventListener('online', again); clearInterval(t) }
+  }, [phase, retry])
+  return null
 }
 
 function KidBuild({ index, task, kid, lock, onHome }: { index: number; task: KidTask; kid?: KidSession['kid']; lock: React.ReactNode; onHome?: () => void }) {

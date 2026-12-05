@@ -336,3 +336,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 18px max(4vw, 14px) calc(env(
 .mathgate .pad .btn { font-size: 26px; }
 .kid-tile.who .kid-tile-name { font-size: clamp(22px, 4vw, 32px); }
 .m3d-also { position: absolute; top: 40px; left: 10px; display: flex; gap: 8px; }
+.kid-spinner.small { width: 48px; height: 48px; border-width: 7px; border-color: #ececec; border-top-color: var(--finish); }
+.kid-tile-wait { display: grid; place-items: center; gap: 6px; padding: 10px; text-align: center; }
+.kid-tile-wait span { font-size: 48px; }
+.kid-tile-wait small { color: var(--mute); font-size: 14px; line-height: 1.3; }

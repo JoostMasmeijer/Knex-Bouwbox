@@ -31,11 +31,12 @@ export function ensureThumb(doc: PDFDocumentProxy, bookId: string, page: number,
   return job
 }
 
-export function ModelThumb({ bookId, page, endPage, doc, className = 'mthumb' }: { bookId: string; page: number; endPage?: number; doc?: PDFDocumentProxy; className?: string }) {
-  const thumb = useLiveQuery(() => db.thumbs.get(thumbId(bookId, page)), [bookId, page])
+export function ModelThumb({ bookId, page, endPage, doc, className = 'mthumb', fallback }: { bookId: string; page: number; endPage?: number; doc?: PDFDocumentProxy; className?: string; fallback?: React.ReactNode }) {
+  // undefined while reading, null when there is no photo yet.
+  const thumb = useLiveQuery(() => db.thumbs.get(thumbId(bookId, page)).then((t) => t ?? null), [bookId, page])
   const [url, setUrl] = useState<string>()
   useEffect(() => {
-    if (thumb === undefined && doc) ensureThumb(doc, bookId, page, endPage)
+    if (thumb === null && doc) ensureThumb(doc, bookId, page, endPage)
   }, [thumb, doc, bookId, page, endPage])
   useEffect(() => {
     if (!thumb?.blob) { setUrl(undefined); return }
@@ -43,5 +44,5 @@ export function ModelThumb({ bookId, page, endPage, doc, className = 'mthumb' }:
     setUrl(u)
     return () => URL.revokeObjectURL(u)
   }, [thumb?.blob])
-  return <div className={className}>{url ? <img src={url} alt="" draggable={false} /> : <Logo size={40} />}</div>
+  return <div className={className}>{url ? <img src={url} alt="" draggable={false} /> : thumb === undefined ? null : (fallback ?? <Logo size={40} />)}</div>
 }
