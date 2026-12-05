@@ -1,6 +1,6 @@
 /* Look: the yellow K'NEX case, a red rod for the main action, blue as accent.
    Big tap targets (min 48px) so children can use it on their own. */
-:root, [data-theme] {
+:root {
   color-scheme: light dark;
   --bg: light-dark(#fffdf6, #141518);
   --ink: light-dark(#1b1b1f, #f3f1ea);
@@ -15,7 +15,7 @@
   --case: light-dark(#fff4c7, #2a2617);
   --font: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  /* Semantic tokens: a house style (data-theme on <html>) overrides these. */
+  /* Semantic tokens (house style: Bouwkoffer). */
   --brand: var(--yel);            /* top bar, child-mode background */
   --brand-edge: var(--yel2);
   --bar-ink: #1b1b1f;
@@ -277,16 +277,3 @@ main { max-width: 1100px; margin: 0 auto; padding: 18px max(4vw, 14px) calc(env(
 }
 .mname small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ---- Style picker: live previews ---- */
-.styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
-.stylecard { text-align: left; padding: 0; border: 3px solid var(--line); border-radius: 20px; overflow: hidden; background: var(--bg); color: var(--ink); display: flex; flex-direction: column; font: 16px/1.4 var(--font); }
-.stylecard[aria-pressed=true] { outline: 4px solid var(--accent); outline-offset: 2px; }
-.sp-bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--brand); color: var(--bar-ink); border-bottom: 3px solid var(--brand-edge); font-family: var(--font-head); text-transform: var(--head-case); }
-.sp-body { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px; }
-.sp-kid { flex: 1; display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 14px; background: var(--kid-bg); background-image: var(--kid-pattern); background-size: var(--kid-pattern-size); }
-.sp-tile { width: 30px; height: 30px; border-radius: 9px; background: var(--kid-tile); box-shadow: var(--tile-lift) var(--c); }
-.sp-go { margin-left: auto; width: 40px; height: 40px; border-radius: 50%; background: var(--go); color: var(--go-ink); display: grid; place-items: center; box-shadow: var(--shadow-go); font-size: 18px; }
-.sp-btn { padding: 8px 14px; border-radius: 12px; background: var(--accent); color: var(--accent-ink); font-weight: 800; }
-.sp-text { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 2px; }
-.sp-text strong { font-family: var(--font-head); text-transform: var(--head-case); font-size: 18px; }
-.sp-text small { color: var(--mute); }
