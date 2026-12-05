@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { bounds, connectorById, frameOf, partsFor, rodEnds, type Model3D, type Vec3 } from '../lib/knex3d'
+import { bounds, connectorById, frameOf, partsFor, rodDirections, rodEnds, type Model3D, type Vec3 } from '../lib/knex3d'
 
 // three.js view of a K'NEX model. Drag to turn it all the way round, pinch or
 // scroll to zoom. Parts of earlier steps stand still, the parts of this step
@@ -35,7 +35,9 @@ function buildPieces(model: Model3D): Piece[] {
     if (typeof id !== 'string') return 0
     const c = map.get(id)!
     const p = model.parts[c.part]
-    return p.kind === 'adapter' ? 0.1 : p.size === 'groot' ? 0.15 : 0.11
+    if (p.kind === 'adapter' || p.kind === 'spacer') return 0.1
+    if (p.kind === 'hub') return 0.12
+    return p.size === 'groot' ? 0.15 : 0.11
   }
 
   for (const r of model.rods) {
@@ -63,7 +65,34 @@ function buildPieces(model: Model3D): Piece[] {
     const mat = material(part.color)
     const g = new THREE.Group()
     const { normal, dir } = frameOf(model, c)
-    if (part.kind === 'adapter') {
+    const axisTo = (a: Vec3) => g.quaternion.setFromUnitVectors(Y, v(a).normalize())
+    if (part.kind === 'wheel' || part.kind === 'spacer' || part.kind === 'cap') {
+      // Round parts on a rod: wheel, ring, cap.
+      const [r, h] = part.kind === 'wheel' ? [0.5, 0.22] : part.kind === 'cap' ? [0.1, 0.16] : part.size === 'groot' ? [0.12, 0.22] : [0.1, 0.09]
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, part.kind === 'wheel' ? 48 : 20), mat)
+      m.castShadow = true
+      g.add(m)
+      if (part.kind === 'wheel') {
+        // Rim and hub, so it reads as a wheel.
+        const dark = material('#7d8187')
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(r, 0.05, 10, 48), dark)
+        rim.rotation.x = Math.PI / 2
+        const hubm = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, h + 0.04, 20), dark)
+        g.add(rim, hubm)
+      }
+      axisTo(c.axis ?? [0, 1, 0])
+    } else if (part.kind === 'hub') {
+      // A 3D connector: a ball with a claw towards every rod.
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.12, 20, 14), mat)
+      ball.castShadow = true
+      g.add(ball)
+      for (const d of rodDirections(model, c)) {
+        const claw = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.14, 10), mat)
+        claw.position.copy(v(d).multiplyScalar(0.15))
+        claw.quaternion.setFromUnitVectors(Y, v(d))
+        g.add(claw)
+      }
+    } else if (part.kind === 'adapter') {
       // A small clip around the meeting point of two rods.
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.26, 0.11), mat)
       box.castShadow = true
@@ -75,8 +104,15 @@ function buildPieces(model: Model3D): Piece[] {
       const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, t, 28), mat)
       disc.castShadow = true
       g.add(disc)
-      // Claws for every slot, in the plane of the connector (local x–z plane).
-      for (const angle of part.slots ?? [0]) {
+      // Claws for every slot, in the plane of the connector (local x–z plane),
+      // turned so that the rods sit in slots.
+      const nn = v(normal), xx = v(dir), yy = new THREE.Vector3().crossVectors(nn, xx)
+      const used = rodDirections(model, c).filter((d) => Math.abs(v(d).dot(nn)) < 0.99)
+        .map((d) => Math.round((Math.atan2(v(d).dot(yy), v(d).dot(xx)) * 180) / Math.PI / 45) * 45)
+      const slotsOf = part.slots ?? [0]
+      const turn = [0, 45, 90, 135, 180, 225, 270, 315].find((o) =>
+        used.every((a) => slotsOf.some((sl) => (((sl + o - a) % 360) + 360) % 360 === 0))) ?? 0
+      for (const angle of slotsOf.map((sl) => sl + turn)) {
         const rad = (angle * Math.PI) / 180
         const claw = new THREE.Mesh(new THREE.BoxGeometry(r * 0.9, t, 0.05), mat)
         claw.position.set(Math.cos(rad) * r * 1.2, 0, -Math.sin(rad) * r * 1.2)
@@ -148,7 +184,7 @@ export const Knex3D = forwardRef<Knex3DHandle, { model: Model3D; step: number; c
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.enableDamping = true
     controls.enablePan = false
-    controls.minDistance = radius * 1.1
+    controls.minDistance = radius * 0.4
     controls.maxDistance = radius * 12
     controls.autoRotate = true
     controls.autoRotateSpeed = 1.6
@@ -167,7 +203,33 @@ export const Knex3D = forwardRef<Knex3DHandle, { model: Model3D; step: number; c
     }
 
     let current = 0, since = 0
-    const setStep = (s: number) => { current = s; since = performance.now() }
+    // The camera follows what is built so far: small base first, whole rocket at the end.
+    const fly = { from: c.clone(), to: c.clone(), dFrom: 0, dTo: 0, t0: -1 }
+    const fitDistance = (r: number) => {
+      const half = (camera.fov * Math.PI) / 360
+      return (r * 1.15) / Math.min(Math.tan(half), Math.tan(half) * camera.aspect)
+    }
+    const setStep = (s: number) => {
+      current = s
+      since = performance.now()
+      const box = new THREE.Box3()
+      for (const p of pieces) {
+        if (p.step > s) continue
+        const at = p.obj.userData.home as THREE.Vector3
+        const was = p.obj.position.clone()
+        p.obj.position.copy(at)
+        p.obj.updateMatrixWorld(true)
+        box.expandByObject(p.obj)
+        p.obj.position.copy(was)
+      }
+      if (box.isEmpty()) return
+      const sphere = box.getBoundingSphere(new THREE.Sphere())
+      fly.from.copy(controls.target)
+      fly.to.copy(sphere.center)
+      fly.dFrom = camera.position.distanceTo(controls.target)
+      fly.dTo = Math.min(controls.maxDistance, Math.max(controls.minDistance, fitDistance(Math.max(sphere.radius, radius * 0.35))))
+      fly.t0 = since
+    }
     api.current = { setStep, reset: () => { controls.autoRotate = false; home() } }
 
     const resize = () => {
@@ -203,6 +265,14 @@ export const Knex3D = forwardRef<Knex3DHandle, { model: Model3D; step: number; c
           m.emissiveIntensity = isNew ? glow : 0
         }
       }
+      if (fly.t0 >= 0) {
+        const k = reduce ? 1 : Math.min(1, (now - fly.t0) / 700)
+        const e = k * k * (3 - 2 * k)
+        const dirv = camera.position.clone().sub(controls.target).normalize()
+        controls.target.lerpVectors(fly.from, fly.to, e)
+        camera.position.copy(controls.target).addScaledVector(dirv, fly.dFrom + (fly.dTo - fly.dFrom) * e)
+        if (k >= 1) fly.t0 = -1
+      }
       controls.update()
       renderer.render(scene, camera)
     }
@@ -233,6 +303,20 @@ export function PartIcon({ part }: { part: Model3D['parts'][string] }) {
     return (
       <svg viewBox="0 0 56 20" width="56" height="20" aria-hidden="true">
         <rect x={(56 - w) / 2} y="6" width={w} height="8" rx="4" fill={part.color} stroke="rgb(0 0 0 / .25)" />
+      </svg>
+    )
+  }
+  if (part.kind === 'wheel') {
+    return <svg viewBox="-14 -14 28 28" width="40" height="40" aria-hidden="true"><circle r="12" fill={part.color} stroke="#7d8187" strokeWidth="3" /><circle r="4" fill="#7d8187" /></svg>
+  }
+  if (part.kind === 'spacer' || part.kind === 'cap') {
+    return <svg viewBox="0 0 56 20" width="56" height="20" aria-hidden="true"><rect x="20" y="3" width="16" height="14" rx={part.kind === 'cap' ? 6 : 3} fill={part.color} stroke="rgb(0 0 0 / .25)" /></svg>
+  }
+  if (part.kind === 'hub') {
+    return (
+      <svg viewBox="-14 -14 28 28" width="40" height="40" aria-hidden="true">
+        {[0, 45, 90, 135].map((a) => { const r = (a * Math.PI) / 180; return <line key={a} x1={-Math.cos(r) * 12} y1={Math.sin(r) * 12} x2={Math.cos(r) * 12} y2={-Math.sin(r) * 12} stroke={part.color} strokeWidth="4" strokeLinecap="round" /> })}
+        <circle r="7" fill={part.color} stroke="rgb(0 0 0 / .25)" />
       </svg>
     )
   }

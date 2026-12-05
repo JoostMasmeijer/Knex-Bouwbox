@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MODELS_3D, models3dFor } from '../src/data/models3d'
+import { PARTS, SET_12418 } from '../src/data/parts'
 import { bounds, partsFor, validate, type Model3D } from '../src/lib/knex3d'
 
 const P = {
@@ -46,8 +47,23 @@ describe('3D models', () => {
   it('every step adds something', () => {
     for (const m of MODELS_3D) for (let s = 1; s <= m.steps; s++) expect(partsFor(m, s).length).toBeGreaterThan(0)
   })
+  it('uses no more parts than are in the box', () => {
+    for (const m of MODELS_3D.filter((x) => x.code === '12418')) {
+      for (const { part, count } of partsFor(m)) {
+        if (!PARTS[part.id]) continue // older model with its own parts
+        expect(count, `${m.id}: ${part.name}`).toBeLessThanOrEqual(SET_12418[part.id] ?? 0)
+      }
+    }
+  })
+  it('rocket: the four legs of the point meet in one ball', () => {
+    const r = MODELS_3D.find((m) => m.id === '12418-raket')!
+    expect(r.rods.filter((x) => x.to === 'punt')).toHaveLength(4)
+    expect(partsFor(r, 1).length).toBeGreaterThan(5)
+  })
   it('finds the 3D model for a booklet page', () => {
     expect(models3dFor('12418', 4).map((m) => m.name)).toContain('Ice Cream Cone')
+    expect(models3dFor('12418', 4).map((m) => m.name)).toContain('Fish')
+    expect(models3dFor('12418', 8, 9).map((m) => m.name)).toEqual(['Rocket Ship'])
     expect(models3dFor('12418', 5)).toEqual([])
     expect(models3dFor(undefined, 4)).toEqual([])
   })

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Knex3D, PartIcon, type Knex3DHandle } from '../components/Knex3D'
-import { model3dById } from '../data/models3d'
+import { model3dById, models3dFor } from '../data/models3d'
 import { toDutch } from '../data/names-nl'
 import { partsFor } from '../lib/knex3d'
 import { go } from '../lib/route'
@@ -24,6 +24,8 @@ export function Model3DPage({ id }: { id: string }) {
   }
 
   const done = step > model.steps
+  // Other 3D models on the same booklet page (IJshoorntje and Vis).
+  const siblings = models3dFor(model.code, model.page).filter((m) => m.id !== model.id)
   const parts = partsFor(model, done ? 0 : step)
   const name = toDutch(model.name)
 
@@ -41,6 +43,13 @@ export function Model3DPage({ id }: { id: string }) {
       <div className="m3d-stage">
         <Knex3D ref={view} model={model} step={step} className="m3d-canvas" />
         {model.note && <p className="m3d-note">Proef · {model.note}</p>}
+        {siblings.length > 0 && (
+          <div className="m3d-also">
+            {siblings.map((m) => (
+              <button key={m.id} className="btn sm" onClick={() => go({ name: 'model3d', id: m.id }, true)}>Ook hier: {toDutch(m.name)}</button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="m3d-parts" aria-label={done ? 'Alle onderdelen' : `Pak voor stap ${step}`}>

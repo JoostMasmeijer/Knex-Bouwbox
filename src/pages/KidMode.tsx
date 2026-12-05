@@ -122,7 +122,10 @@ function KidBuild({ index, task, kid, lock, onHome }: { index: number; task: Kid
   // Where to start: read once, so saving the position does not move the viewer.
   const [start, setStart] = useState(() => getKid()?.models[index]?.pos ?? { page: task.page, frame: 0 })
   // A model rebuilt in 3D: the child builds in 3D (turn it, zoom in); the booklet is one tap away.
-  const m3d = book ? models3dFor(book.code, task.page, task.endPage)[0] : undefined
+  const m3ds = book ? models3dFor(book.code, task.page, task.endPage) : []
+  const m3d = m3ds[0]
+  // A page can hold two models (IJshoorntje and Vis): their steps follow each other.
+  const seq = m3ds.flatMap((m) => Array.from({ length: m.steps }, (_, i) => ({ m, s: i + 1 })))
   const [view, setView] = useState<'3d' | 'boek'>('3d')
   const use3d = !!m3d && view === '3d'
   const [step3d, setStep3dState] = useState(() => getKid()?.models[index]?.step3d ?? 1)
@@ -193,19 +196,21 @@ function KidBuild({ index, task, kid, lock, onHome }: { index: number; task: Kid
       </div>
     )
   } else if (use3d && m3d) {
-    const at = Math.min(step3d, m3d.steps) - 1
-    const last = step3d >= m3d.steps
+    const total3d = seq.length
+    const at = Math.min(step3d, total3d) - 1
+    const last = step3d >= total3d
+    const cur = seq[at]
     body = (
       <>
         <div className="kid-stage">
           <Suspense fallback={<div className="kid-center"><div className="kid-spinner" aria-label="Even wachten" /></div>}>
-            <Stage3D model={m3d} step={step3d} className="kid3d-fill" />
+            <Stage3D key={cur.m.id} model={cur.m} step={cur.s} className="kid3d-fill" />
           </Suspense>
         </div>
         <footer className="kid-foot">
           <button className="kid-back" onClick={() => setStep3d(step3d - 1)} disabled={step3d <= 1} aria-label="Terug">◀</button>
-          <div className="kid-progress" aria-label={`Stap ${at + 1} van ${m3d.steps}`}>
-            {Array.from({ length: m3d.steps }, (_, i) => (
+          <div className="kid-progress" aria-label={`Stap ${at + 1} van ${total3d}`}>
+            {Array.from({ length: total3d }, (_, i) => (
               <span key={i} className={i < at ? 'done' : i === at ? 'now' : ''} style={{ background: i <= at ? COLORS[i % COLORS.length] : undefined }} />
             ))}
           </div>

@@ -7,7 +7,13 @@
 
 export type Vec3 = [number, number, number]
 
-export type PartKind = 'rod' | 'connector' | 'adapter'
+/**
+ * rod: between two connectors (or one loose end). connector: flat, slots in one plane.
+ * hub: 3D connector (slots in several planes). adapter: joins two rods in one line.
+ * wheel / spacer / cap: sit on a rod that runs through them (decoration, no slots).
+ */
+export type PartKind = 'rod' | 'connector' | 'hub' | 'adapter' | 'wheel' | 'spacer' | 'cap'
+const ON_AXLE: PartKind[] = ['wheel', 'spacer', 'cap']
 
 export interface Part {
   id: string
@@ -19,6 +25,8 @@ export interface Part {
   size: 'klein' | 'groot'
   /** Connectors: slot angles in degrees, in the connector's plane. */
   slots?: number[]
+  /** Rods: length from connector centre to connector centre (1 = classic green rod). */
+  length?: number
 }
 
 export interface Connector {
@@ -30,6 +38,8 @@ export interface Connector {
   normal?: Vec3
   /** Direction of slot 0; defaults to the first rod on it. */
   dir?: Vec3
+  /** Wheels, spacers and caps: the rod they sit on (its direction is their axis). */
+  axis?: Vec3
 }
 
 export interface Rod {
@@ -101,13 +111,22 @@ export function rodDirections(m: Model3D, c: Connector): Vec3[] {
 /** Orientation of a connector: its plane and where slot 0 points. */
 export function frameOf(m: Model3D, c: Connector): { normal: Vec3; dir: Vec3 } {
   const dirs = rodDirections(m, c)
-  const dir = c.dir ? norm(c.dir) : dirs[0] ?? [1, 0, 0]
-  let normal = c.normal ? norm(c.normal) : undefined
-  if (!normal) {
-    const other = dirs.find((d) => len(cross(dir, d)) > 1e-3)
-    normal = other ? norm(cross(dir, other)) : [0, 0, 1]
+  const given = c.normal ?? c.axis
+  if (given) {
+    const normal = norm(given)
+    // Slot 0: given, or the first rod in the plane (not one through the centre hole).
+    const d = c.dir ?? dirs.find((x) => Math.abs(dot(x, normal)) < 0.999) ?? perpendicular(normal)
+    return { normal, dir: norm(sub(d, scale(normal, dot(d, normal)))) }
   }
-  return { normal, dir }
+  const dir = c.dir ? norm(c.dir) : dirs[0] ?? [1, 0, 0]
+  const other = dirs.find((d) => len(cross(dir, d)) > 1e-3)
+  return { normal: other ? norm(cross(dir, other)) : [0, 0, 1], dir }
+}
+
+/** Any unit vector at right angles to v. */
+export function perpendicular(v: Vec3): Vec3 {
+  const t: Vec3 = Math.abs(v[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]
+  return norm(cross(v, t))
 }
 
 export interface Problem { what: string; detail: string }
@@ -122,7 +141,10 @@ export function validate(m: Model3D, tolerance = 0.02): Problem[] {
     for (const e of [r.from, r.to]) if (typeof e === 'string' && !map.has(e)) problems.push({ what: r.id, detail: `onbekend verbindingsstuk ${e}` })
     if (problems.length) continue
     const [a, b] = rodEnds(m, r, map)
-    lengths.set(r.part, [...(lengths.get(r.part) ?? []), len(sub(b, a))])
+    const l = len(sub(b, a))
+    lengths.set(r.part, [...(lengths.get(r.part) ?? []), l])
+    const want = m.parts[r.part].length
+    if (want && Math.abs(l - want) > tolerance * want) problems.push({ what: r.id, detail: `${m.parts[r.part].name} is ${l.toFixed(3)} lang, hoort ${want.toFixed(3)}` })
     if (r.step < 1 || r.step > m.steps) problems.push({ what: r.id, detail: `stap ${r.step} bestaat niet` })
   }
   for (const [part, ls] of lengths) {
@@ -132,25 +154,40 @@ export function validate(m: Model3D, tolerance = 0.02): Problem[] {
   for (const c of m.connectors) {
     if (!m.parts[c.part]) problems.push({ what: c.id, detail: `onbekend onderdeel ${c.part}` })
     if (c.step < 1 || c.step > m.steps) problems.push({ what: c.id, detail: `stap ${c.step} bestaat niet` })
+    const part = m.parts[c.part]
+    if (part && ON_AXLE.includes(part.kind)) continue
     const dirs = rodDirections(m, c)
     if (!dirs.length) problems.push({ what: c.id, detail: 'zit nergens aan vast' })
-    const part = m.parts[c.part]
     if (part?.kind === 'adapter') {
       // An adapter joins two rods in one straight line.
       if (dirs.length === 2 && dot(dirs[0], dirs[1]) > -0.999) problems.push({ what: c.id, detail: 'staven in een klemmetje liggen niet in één lijn' })
       continue
     }
-    if (part?.kind !== 'connector') continue
-    const { normal } = frameOf(m, c)
-    for (let i = 0; i < dirs.length; i++) {
-      // Rods of a flat connector lie in its plane …
-      if (Math.abs(dot(dirs[i], normal)) > 0.02) problems.push({ what: c.id, detail: 'staaf staat niet in het vlak van het verbindingsstuk' })
-      for (let j = i + 1; j < dirs.length; j++) {
-        // … and meet at a multiple of 45°.
-        const a = deg(Math.acos(Math.max(-1, Math.min(1, dot(dirs[i], dirs[j])))))
-        if (Math.abs(a / 45 - Math.round(a / 45)) > 0.03) problems.push({ what: c.id, detail: `hoek van ${a.toFixed(1)}° past niet (alleen stappen van 45°)` })
+    if (part?.kind !== 'connector' && part?.kind !== 'hub') continue
+    const { normal, dir } = frameOf(m, c)
+    // A flat connector has one plane. A hub (3D) is like three flat ones at right
+    // angles: every rod must lie in one of its planes.
+    const planes: Vec3[] = part.kind === 'hub' ? [normal, cross(dir, normal), dir] : [normal]
+    const groups: Vec3[][] = planes.map(() => [])
+    for (const d of dirs) {
+      // A rod straight through the centre hole is always fine.
+      if (part.kind === 'connector' && Math.abs(dot(d, normal)) > 0.999) continue
+      const i = planes.findIndex((pn) => Math.abs(dot(d, pn)) < 0.02)
+      if (i < 0) { problems.push({ what: c.id, detail: 'staaf staat niet in het vlak van het verbindingsstuk' }); continue }
+      for (let k = i; k < planes.length; k++) if (Math.abs(dot(d, planes[k])) < 0.02) groups[k].push(d)
+    }
+    for (const g of groups) {
+      for (let i = 0; i < g.length; i++) {
+        for (let j = i + 1; j < g.length; j++) {
+          // … and rods in one plane meet at a multiple of 45°.
+          const a = deg(Math.acos(Math.max(-1, Math.min(1, dot(g[i], g[j])))))
+          if (a < 1) problems.push({ what: c.id, detail: 'twee staven in hetzelfde gaatje' })
+          else if (Math.abs(a / 45 - Math.round(a / 45)) > 0.03) problems.push({ what: c.id, detail: `hoek van ${a.toFixed(1)}° past niet (alleen stappen van 45°)` })
+        }
       }
     }
+    // More rods than slots cannot be built.
+    if (part.kind === 'connector' && part.slots && groups[0].length > part.slots.length) problems.push({ what: c.id, detail: `${groups[0].length} staven, maar maar ${part.slots.length} gaatjes` })
   }
   return problems
 }
@@ -164,7 +201,7 @@ export function partsFor(m: Model3D, step = 0): PartCount[] {
     if (step && x.step !== step) continue
     counts.set(x.part, (counts.get(x.part) ?? 0) + 1)
   }
-  const order: PartKind[] = ['rod', 'adapter', 'connector']
+  const order: PartKind[] = ['rod', 'adapter', 'connector', 'hub', 'wheel', 'spacer', 'cap']
   return [...counts]
     .map(([id, count]) => ({ part: m.parts[id], count }))
     .sort((a, b) => order.indexOf(a.part.kind) - order.indexOf(b.part.kind) || a.part.name.localeCompare(b.part.name))
