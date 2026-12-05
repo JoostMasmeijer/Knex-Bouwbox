@@ -21,11 +21,13 @@ export interface KidTask {
 /** Child mode as it runs now: the models to choose from and the one being built. */
 export interface KidSession {
   models: KidTask[]
+  /** The child (family profile) building; progress is shared with the family. */
+  kid?: { id: string; name: string; animal: string }
   /** Index of the model being built; none = the child is choosing. */
   current?: number
 }
 
-const KEYS = { mode: 'bouwbox.mode', kid: 'bouwbox.kid', kidList: 'bouwbox.kidlist' }
+const KEYS = { mode: 'bouwbox.mode', kid: 'bouwbox.kid', kidList: 'bouwbox.kidlist', tablet: 'bouwbox.tablet' }
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 
@@ -37,6 +39,10 @@ function write(k: string, v: unknown) {
   else localStorage.setItem(k, JSON.stringify(v))
   emit()
 }
+
+/** This device is a child's tablet: it opens on "Wie gaat er bouwen?". */
+export const getTablet = (): boolean => read<boolean>(KEYS.tablet) ?? false
+export const setTablet = (on: boolean) => write(KEYS.tablet, on || undefined)
 
 export const getMode = (): ReaderMode => read<ReaderMode>(KEYS.mode) ?? 'stappen'
 export const setMode = (m: ReaderMode) => write(KEYS.mode, m)
@@ -58,11 +64,25 @@ export function getKid(): KidSession | undefined {
 }
 export const setKid = (s: KidSession | undefined) => write(KEYS.kid, s)
 
+const saveTimers = new Map<number, number>()
+/** Hook for the family sync (set by cloud code, so this file stays small). */
+export let onKidModelChange: ((kidId: string, m: KidTask) => void) | undefined
+export const setKidModelSync = (f: typeof onKidModelChange) => { onKidModelChange = f }
+
 /** Updates one model of the running child mode. */
 export function updateKidModel(i: number, change: Partial<KidTask>) {
   const s = getKid()
   if (!s?.models[i]) return
-  setKid({ ...s, models: s.models.map((m, j) => (j === i ? { ...m, ...change } : m)) })
+  const models = s.models.map((m, j) => (j === i ? { ...m, ...change } : m))
+  setKid({ ...s, models })
+  const kid = s.kid
+  if (kid && onKidModelChange) {
+    // Save at most every 1.5 s; "done" right away.
+    window.clearTimeout(saveTimers.get(i))
+    const run = () => onKidModelChange?.(kid.id, models[i])
+    if (change.done !== undefined) run()
+    else saveTimers.set(i, window.setTimeout(run, 1500))
+  }
 }
 
 /** Starts child mode with these models (one model: straight to building it). */

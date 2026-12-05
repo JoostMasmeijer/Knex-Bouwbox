@@ -16,6 +16,12 @@ Nieuw in 0.3:
 - **Betere stappenherkenning** in de andere boekjes (labels "1 - 7", onderdelenaantallen,
   eindfoto's): fouten in de stapvolgorde over 20 boekjes van 197 naar 24 (van ~1200 stappen).
 - **Huisstijl**: Bouwkoffer (geel en rood), gekozen na een proef met vier stijlen.
+- **Gezin (Supabase)**: een ouder logt in (⚙︎ → Gezin, e-mail + wachtwoord). Kinderen krijgen een profiel
+  (naam + dier) en een eigen lijstje; bij Modellen → **Kind** zet je een model op iemands lijstje.
+  Een tablet wordt de **kindertablet**: hij opent met *Wie gaat er bouwen?*. Eruit: slotje 3 tellen
+  vasthouden en een rekensom. Is een kind klaar, dan krijgt de telefoon van de ouder een **seintje**
+  (Web Push; op iPhone alleen als de Bouwbox op het beginscherm staat). Alleen welke modellen en de
+  voortgang gaan naar Supabase; de boekjes blijven op het apparaat.
 - **3D (proef)**: het IJshoorntje (35 Model Ultimate, blz. 4) is nagebouwd als echt 3D-model: rondom
   draaien, zoomen, stap voor stap met de nieuwe onderdelen die invliegen, en per stap wat je moet pakken.
   Knop **3D** in de lezer, of direct `#/3d/12418-ijshoorntje`. Modellen staan in `src/data/models3d.ts`
@@ -71,3 +77,14 @@ GitHub Pages is gratis voor openbare repositories. In deze code staat geen perso
 2. Open de app vanaf het beginscherm, ga naar Zoeken, open een boekje.
 3. Zet de iPhone in vliegtuigmodus, sluit de app helemaal en open hem opnieuw: het boekje moet openen.
 4. Kijk bij ⚙︎ (Opslag-check) of "Op het beginscherm" en "Opslag blijvend" groen zijn.
+
+## Supabase (gezin, lijstjes, seintjes)
+
+Eigen project, los van andere apps. `.env` bevat alleen publieke waarden (URL, publishable key,
+VAPID public key); alle tabellen hebben Row Level Security. Geheimen (VAPID private key) staan als
+Supabase secret.
+
+- Database: `supabase/migrations/` · Edge Function: `supabase/functions/notify`
+- Workflow **Keep Supabase awake**: twee keer per week een ping, zodat het gratis project niet pauzeert.
+- Workflow **Backend (Supabase)**: rolt database en functie uit zodra `SUPABASE_ACCESS_TOKEN` (en voor de
+  database `SUPABASE_DB_PASSWORD`) als GitHub-secret staan. Zonder die secrets slaat hij zichzelf over.

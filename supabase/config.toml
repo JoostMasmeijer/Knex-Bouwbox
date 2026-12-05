@@ -1,0 +1,6 @@
+# Supabase project for the Bouwbox (separate from any other app).
+project_id = "knex-bouwbox"
+
+[functions.notify]
+# The function checks the user's login itself; GET (public key) needs none.
+verify_jwt = false

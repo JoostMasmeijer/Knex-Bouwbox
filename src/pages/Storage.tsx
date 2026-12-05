@@ -1,6 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { askPersistent, db, deleteBook, forgetFile, type Book } from '../lib/db'
+
+// The family part brings the Supabase client: load it only on this page.
+const FamilySection = lazy(() => import('./Family').then((m) => ({ default: m.FamilySection })))
 
 const mb = (bytes?: number) => bytes == null ? '–' : `${(bytes / 1024 / 1024).toLocaleString('nl-NL', { maximumFractionDigits: 1 })} MB`
 
@@ -35,6 +38,7 @@ export function Storage() {
 
   return (
     <>
+      <Suspense fallback={null}><FamilySection /></Suspense>
       <h1 className="section">Opslag-check</h1>
       <p className="mute">Deze pagina laat zien wat dit apparaat de app geeft. Handig om te testen op iPhone en iPad.</p>
       {check && (

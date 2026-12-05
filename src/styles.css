@@ -308,3 +308,30 @@ main { max-width: 1100px; margin: 0 auto; padding: 18px max(4vw, 14px) calc(env(
 .kid-hero.kid3d { display: flex; place-items: stretch; }
 .kid-switch { width: 72px; height: 64px; border-radius: 18px; border: 0; background: #fff; font-size: 34px; box-shadow: var(--shadow-btn); display: grid; place-items: center; }
 .cube-icon { width: 42px; height: 42px; }
+
+/* ---- Family (Gezin) ---- */
+.sub { font-size: 18px; margin: 22px 0 8px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-weight: 700; margin: 10px 0; max-width: 420px; }
+.field input { font: inherit; font-weight: 400; min-height: 48px; padding: 0 14px; border-radius: 12px; border: 2px solid var(--line); background: var(--card); color: var(--ink); }
+.field input:focus { outline: 3px solid var(--accent); outline-offset: 1px; }
+.msg { padding: 10px 14px; border-radius: 12px; background: var(--card); border: 2px solid var(--line); max-width: 560px; }
+.msg.bad { border-color: var(--danger); color: var(--danger); }
+.linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--ink); text-decoration: underline; cursor: pointer; }
+.actions.tight { margin-top: 8px; }
+.kid-animal { font-size: 34px; width: 48px; text-align: center; }
+.animals { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px; }
+.animals button { width: 52px; height: 52px; border-radius: 14px; border: 2px solid var(--line); background: var(--card); font-size: 28px; }
+.animals button.on { border-color: var(--accent); outline: 3px solid var(--accent); }
+.kid-add { margin-top: 10px; }
+.kidlists { display: flex; flex-direction: column; gap: 10px; }
+.kidlists .btn.on { background: var(--go); color: var(--go-ink); border-color: var(--go); }
+
+/* ---- Children's tablet ---- */
+.kid-question { text-align: center; font-family: var(--font-head); font-size: clamp(30px, 6vw, 52px); color: var(--kid-ink); margin: 0 0 8px; }
+.kid-tile.who { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.who-animal { font-size: clamp(64px, 14vw, 120px); line-height: 1; }
+.who-empty { font-size: 16px; color: var(--kid-tile-ink); }
+.mathgate .sum { font-size: 40px; text-align: center; margin: 8px 0 14px; }
+.mathgate .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 320px; margin: 0 auto; }
+.mathgate .pad .btn { font-size: 26px; }
+.kid-tile.who .kid-tile-name { font-size: clamp(22px, 4vw, 32px); }

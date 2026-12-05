@@ -5,7 +5,9 @@ import { models3dFor } from '../data/models3d'
 import { toDutch } from '../data/names-nl'
 import { setProgress } from '../lib/db'
 import { go } from '../lib/route'
-import { getKid, setKid, updateKidModel, type KidSession, type KidTask } from '../lib/settings'
+import { listKids, reportBuild, useSession, type Kid } from '../lib/cloud'
+import { startForKid } from '../lib/family'
+import { getKid, getTablet, setKid, setTablet, updateKidModel, type KidSession, type KidTask } from '../lib/settings'
 import { useBookDoc } from '../lib/useBookDoc'
 import { useWakeLock } from '../lib/wakelock'
 
@@ -40,6 +42,8 @@ const CubeIcon = () => (
 
 export function KidMode({ session }: { session: KidSession }) {
   const [parent, setParent] = useState(false)
+  const [gate, setGate] = useState(false)
+  const tablet = getTablet()
   useWakeLock()
   const i = session.current
   const task = i !== undefined ? session.models[i] : undefined
@@ -49,10 +53,11 @@ export function KidMode({ session }: { session: KidSession }) {
   return (
     <div className="kid">
       {task && i !== undefined ? (
-        <KidBuild key={i} index={i} task={task} lock={<HoldToUnlock onUnlock={() => setParent(true)} />} onHome={many ? toChooser : undefined} />
+        <KidBuild key={i} index={i} task={task} kid={session.kid} lock={<HoldToUnlock onUnlock={() => setGate(true)} />} onHome={many ? toChooser : undefined} />
       ) : (
-        <KidChooser session={session} lock={<HoldToUnlock onUnlock={() => setParent(true)} />} />
+        <KidChooser session={session} lock={<HoldToUnlock onUnlock={() => setGate(true)} />} />
       )}
+      {gate && <MathGate onPass={() => { setGate(false); setParent(true) }} onCancel={() => setGate(false)} />}
 
       {parent && (
         <div className="sheet" onClick={(e) => { if (e.target === e.currentTarget) setParent(false) }}>
@@ -61,15 +66,20 @@ export function KidMode({ session }: { session: KidSession }) {
               <h2>Voor ouders</h2>
               <button className="x" onClick={() => setParent(false)} aria-label="Sluiten">×</button>
             </div>
-            <p>{task ? toDutch(task.name) : `${session.models.length} modellen klaargezet`}</p>
+            <p>{session.kid ? `${session.kid.animal} ${session.kid.name} · ` : ''}{task ? toDutch(task.name) : `${session.models.length} modellen klaargezet`}</p>
             <div className="actions col">
               {many && task && <button className="btn big" onClick={() => { setParent(false); toChooser() }}>Naar de keuzeplaatjes</button>}
+              {session.kid && <button className="btn big" onClick={() => setKid(undefined)}>Ander kind</button>}
+              {tablet ? (
+                <button className="btn big" onClick={() => { setKid(undefined); setTablet(false); go({ name: 'home' }) }}>Kindertablet uitzetten</button>
+              ) : <>
               <button className="btn pri big" onClick={() => {
                 setKid(undefined)
                 const m = task ?? session.models[0]
                 go(m ? { name: 'book', id: m.bookId, page: m.page } : { name: 'home' })
               }}>Andere modellen kiezen</button>
               <button className="btn big" onClick={() => { setKid(undefined); go({ name: 'home' }) }}>Kindermodus stoppen</button>
+              </>}
               <button className="btn" onClick={() => setParent(false)}>Verder bouwen</button>
             </div>
           </div>
@@ -104,7 +114,7 @@ function KidChooser({ session, lock }: { session: KidSession; lock: React.ReactN
   )
 }
 
-function KidBuild({ index, task, lock, onHome }: { index: number; task: KidTask; lock: React.ReactNode; onHome?: () => void }) {
+function KidBuild({ index, task, kid, lock, onHome }: { index: number; task: KidTask; kid?: KidSession['kid']; lock: React.ReactNode; onHome?: () => void }) {
   const { book, phase, doc } = useBookDoc(task.bookId)
   const [screen, setScreen] = useState<'start' | 'build' | 'done'>(task.done ? 'done' : task.pos ? 'build' : 'start')
   const viewer = useRef<FrameViewerHandle>(null)
@@ -125,8 +135,10 @@ function KidBuild({ index, task, lock, onHome }: { index: number; task: KidTask;
   const finish = useCallback(() => {
     updateKidModel(index, { done: true, pos: undefined })
     setProgress(task.bookId, task.page, task.name, 'gelukt')
+    // Family: store it and send the parent a seintje.
+    if (kid && !task.done) reportBuild(kid, { bookId: task.bookId, page: task.page, name: task.name, dutch: toDutch(task.name) }, 'gelukt').catch(() => {})
     setScreen('done')
-  }, [index, task.bookId, task.page, task.name])
+  }, [index, task.bookId, task.page, task.name, task.done, kid])
   const restart = () => {
     updateKidModel(index, { pos: undefined, done: false, step3d: undefined })
     setStart({ page: task.page, frame: 0 })
@@ -273,5 +285,109 @@ function HoldToUnlock({ onUnlock }: { onUnlock: () => void }) {
         <path d="M18 22v-4a6 6 0 0 1 12 0v4" fill="none" stroke="currentColor" strokeWidth="3" />
       </svg>
     </button>
+  )
+}
+
+/** Before the parent menu: a sum a young child cannot do (yet). */
+function MathGate({ onPass, onCancel }: { onPass: () => void; onCancel: () => void }) {
+  const make = () => { const a = 6 + Math.floor(Math.random() * 7), b = 4 + Math.floor(Math.random() * 6); return { a, b } }
+  const [q, setQ] = useState(make)
+  const [answer, setAnswer] = useState('')
+  const [wrong, setWrong] = useState(false)
+  const press = (d: string) => {
+    const next = (answer + d).slice(0, 3)
+    setAnswer(next)
+    setWrong(false)
+    if (next.length >= String(q.a + q.b).length) {
+      if (Number(next) === q.a + q.b) onPass()
+      else { setWrong(true); setAnswer(''); setQ(make()) }
+    }
+  }
+  return (
+    <div className="sheet" onClick={(e) => { if (e.target === e.currentTarget) onCancel() }}>
+      <div className="panel mathgate" role="dialog" aria-modal="true" aria-label="Voor ouders: reken de som uit">
+        <div className="phead">
+          <h2>Voor ouders</h2>
+          <button className="x" onClick={onCancel} aria-label="Sluiten">×</button>
+        </div>
+        <p className="sum" aria-live="polite">{q.a} + {q.b} = <b>{answer || '?'}</b></p>
+        {wrong && <p className="mute">Niet goed, probeer deze.</p>}
+        <div className="pad">
+          {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((d) => <button key={d} className="btn big" onClick={() => press(d)}>{d}</button>)}
+          <button className="btn big" onClick={() => setAnswer('')} aria-label="Wissen">⌫</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** The children's tablet: "Wie gaat er bouwen?" — each child taps their animal. */
+export function KidPicker() {
+  const session = useSession()
+  const [kids, setKids] = useState<Kid[]>()
+  const [note, setNote] = useState('')
+  const [gate, setGate] = useState(false)
+  const [parent, setParent] = useState(false)
+  const [busy, setBusy] = useState('')
+  useWakeLock()
+  useEffect(() => {
+    if (!session) return
+    const load = () => listKids().then(setKids).catch(() => setNote('offline'))
+    load()
+    const onFocus = () => { if (document.visibilityState === 'visible') load() }
+    document.addEventListener('visibilitychange', onFocus)
+    return () => document.removeEventListener('visibilitychange', onFocus)
+  }, [session])
+
+  const pick = async (k: Kid) => {
+    setBusy(k.id); setNote('')
+    try {
+      const r = await startForKid(k)
+      if (!r.started) setNote(k.id)
+    } catch { setNote('offline') } finally { setBusy('') }
+  }
+
+  return (
+    <div className="kid">
+      <div className="kid-screen kid-choose">
+        <header className="kid-top">
+          <span />
+          <HoldToUnlock onUnlock={() => setGate(true)} />
+        </header>
+        {session === null ? (
+          <div className="kid-center"><div className="kid-big-emoji" aria-hidden="true">🔑</div><p className="kid-parent-note">Vraag papa of mama om in te loggen.</p></div>
+        ) : !kids ? (
+          note === 'offline'
+            ? <div className="kid-center"><div className="kid-big-emoji" aria-hidden="true">📶</div><p className="kid-parent-note">Geen internet. Probeer het zo nog eens.</p></div>
+            : <div className="kid-center"><div className="kid-spinner" aria-label="Even wachten" /></div>
+        ) : (
+          <>
+            <h1 className="kid-question">Wie gaat er bouwen?</h1>
+            <div className={'kid-tiles who n' + Math.min(kids.length, 6)}>
+              {kids.map((k, i) => (
+                <button key={k.id} className="kid-tile who" style={{ ['--c' as string]: COLORS[i % COLORS.length] }} onClick={() => pick(k)} disabled={!!busy} aria-label={k.name}>
+                  <span className="who-animal" aria-hidden="true">{busy === k.id ? '⏳' : k.animal}</span>
+                  <span className="kid-tile-name">{k.name}</span>
+                  {note === k.id && <span className="who-empty">Nog niks op je lijstje 🙂</span>}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+      {gate && <MathGate onPass={() => { setGate(false); setParent(true) }} onCancel={() => setGate(false)} />}
+      {parent && (
+        <div className="sheet" onClick={(e) => { if (e.target === e.currentTarget) setParent(false) }}>
+          <div className="panel" role="dialog" aria-modal="true" aria-label="Voor ouders">
+            <div className="phead"><h2>Voor ouders</h2><button className="x" onClick={() => setParent(false)} aria-label="Sluiten">×</button></div>
+            <p>Dit is de kindertablet. Lijstjes vul je in de Bouwbox op je eigen telefoon, met de knop <b>Kind</b> bij Modellen.</p>
+            <div className="actions col">
+              <button className="btn pri big" onClick={() => { setTablet(false); go({ name: session ? 'home' : 'storage' }) }}>{session ? 'Kindertablet uitzetten' : 'Uitzetten en inloggen'}</button>
+              <button className="btn" onClick={() => setParent(false)}>Terug</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }

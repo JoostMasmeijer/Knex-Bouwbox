@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { useRoute } from './lib/route'
-import { getKid, useSetting } from './lib/settings'
+import { getKid, getTablet, useSetting } from './lib/settings'
 import { Home } from './pages/Home'
 import { Catalog } from './pages/Catalog'
 import { Storage } from './pages/Storage'
@@ -11,14 +11,21 @@ const Reader = lazy(() => import('./pages/Reader').then((m) => ({ default: m.Rea
 // The 3D viewer brings three.js; load it only when a 3D model is opened.
 const Model3DPage = lazy(() => import('./pages/Model3DPage').then((m) => ({ default: m.Model3DPage })))
 const KidMode = lazy(() => import('./pages/KidMode').then((m) => ({ default: m.KidMode })))
+const KidPicker = lazy(() => import('./pages/KidMode').then((m) => ({ default: m.KidPicker })))
+// Only after a "forgot password" link: ask for a new password.
+const recoveryLink = /type=recovery/.test(location.hash)
+const SetPassword = lazy(() => import('./pages/Family').then((m) => ({ default: m.SetPassword })))
 
 export function App() {
   const route = useRoute()
   const kid = useSetting(getKid)
+  const tablet = useSetting(getTablet)
   // Models set up for a child: the app shows only those, until a parent unlocks it.
   if (kid?.models.length) {
     return <Suspense fallback={<div className="kid" />}><KidMode session={kid} /></Suspense>
   }
+  // The children's tablet opens on "Wie gaat er bouwen?".
+  if (tablet) return <Suspense fallback={<div className="kid" />}><KidPicker /></Suspense>
   if (route.name === 'book') {
     return <Suspense fallback={<div className="reader-msg"><p>Boekje openen…</p></div>}><Reader key={route.id} id={route.id} startPage={route.page} /></Suspense>
   }
@@ -37,6 +44,7 @@ export function App() {
           </nav>
         </div>
       </header>
+      {recoveryLink && <Suspense fallback={null}><SetPassword /></Suspense>}
       <main>
         {route.name === 'home' && <Home />}
         {route.name === 'catalog' && <Catalog />}

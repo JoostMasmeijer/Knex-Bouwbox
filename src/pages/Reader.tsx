@@ -11,6 +11,7 @@ import { go } from '../lib/route'
 import { getKidList, getMode, sameModel, setMode, startKid, toggleKidList, useSetting, type KidTask } from '../lib/settings'
 import { useBookDoc } from '../lib/useBookDoc'
 import { useWakeLock } from '../lib/wakelock'
+import { KidListToggles } from './Family'
 
 export function Reader({ id, startPage }: { id: string; startPage?: number }) {
   const { book, phase, doc, retry, attach } = useBookDoc(id)
@@ -65,6 +66,7 @@ function ReaderView({ book, doc, startPage }: { book: Book; doc: PDFDocumentProx
   const [info, setInfo] = useState<FrameInfo>()
   const [sheet, setSheet] = useState<'models' | { kid: Model } | { status: Model } | null>(null)
   const kidList = useSetting(getKidList)
+  const [familyKids, setFamilyKids] = useState(0)
   const progress = useLiveQuery(() => db.progress.where('bookId').equals(book.id).toArray(), [book.id])
   const statusOf = (m: Model) => progress?.find((x) => x.id === thumbId(book.id, m.page))?.status
   const onKidList = (m: Model) => kidList.some((x) => sameModel(x, { bookId: book.id, page: m.page }))
@@ -196,10 +198,13 @@ function ReaderView({ book, doc, startPage }: { book: Book; doc: PDFDocumentProx
               <li>Tip voor iPad: zet <strong>Begeleide toegang</strong> aan (Instellingen → Toegankelijkheid), dan kan je kind de app niet uit.</li>
             </ul>
             <div className="actions col">
+              <KidListToggles model={{ bookId: book.id, bookCode: book.code, page: sheet.kid.page, endPage: sheet.kid.endPage, name: sheet.kid.name }} onKids={setFamilyKids} />
               <button className="btn pri big" onClick={() => startOne(sheet.kid)}>Start nu met alleen dit model</button>
-              <button className="btn big" aria-pressed={onKidList(sheet.kid)} onClick={() => toggleList(sheet.kid)}>
-                {onKidList(sheet.kid) ? `✓ Op de kinderlijst (${kidList.length})` : `+ Op de kinderlijst${kidList.length ? ` (${kidList.length})` : ''}`}
-              </button>
+              {!familyKids && (
+                <button className="btn big" aria-pressed={onKidList(sheet.kid)} onClick={() => toggleList(sheet.kid)}>
+                  {onKidList(sheet.kid) ? `✓ Op de kinderlijst (${kidList.length})` : `+ Op de kinderlijst${kidList.length ? ` (${kidList.length})` : ''}`}
+                </button>
+              )}
               <button className="btn" onClick={() => setSheet('models')}>Terug naar modellen</button>
             </div>
           </div>
