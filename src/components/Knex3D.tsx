@@ -1,7 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { bounds, connectorById, frameOf, partsFor, rodDirections, rodEnds, type Model3D, type Vec3 } from '../lib/knex3d'
+import { bounds, connectorById, frameOf, partsFor, rodDirections, rodEnds, type Model3D, type Part, type Vec3 } from '../lib/knex3d'
+import { connectorOutline, DIMS, holeOutline, rodProfile, svgPath } from '../lib/partShapes'
 
 // three.js view of a K'NEX model. Drag to turn it all the way round, pinch or
 // scroll to zoom. Parts of earlier steps stand still, the parts of this step
@@ -14,30 +15,61 @@ const Y = new THREE.Vector3(0, 1, 0)
 
 interface Piece { step: number; obj: THREE.Object3D; mats: THREE.MeshStandardMaterial[]; from: THREE.Vector3 }
 
-function material(color: string) {
-  return new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0.02, transparent: true })
+function material(color: string, rough = 0.36) {
+  return new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.02, transparent: true })
 }
 
-/** A cylinder from a to b. */
-function stick(a: THREE.Vector3, b: THREE.Vector3, r: number, mat: THREE.Material, seg = 18) {
-  const d = b.clone().sub(a)
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), seg), mat)
-  m.position.copy(a).addScaledVector(d, 0.5)
-  m.quaternion.setFromUnitVectors(Y, d.normalize())
-  m.castShadow = true
-  return m
+const shade = (m: THREE.Mesh) => { m.castShadow = true; m.receiveShadow = true; return m }
+
+/** Turns a 2D outline into a flat connector with rounded edges. */
+function connectorGeometry(part: Part): THREE.BufferGeometry {
+  const size = part.size
+  const { t } = DIMS[size]
+  const shape = new THREE.Shape(connectorOutline(part.slots ?? [0], size).map(([x, y]) => new THREE.Vector2(x, y)))
+  shape.holes.push(new THREE.Path(holeOutline(size).map(([x, y]) => new THREE.Vector2(x, y))))
+  const bevel = size === 'groot' ? 0.012 : 0.009
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: t - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: 0.004, bevelSegments: 3, curveSegments: 4,
+  })
+  geo.translate(0, 0, -(t - 2 * bevel) / 2)
+  geo.rotateX(-Math.PI / 2) // shape x → local x, shape y → local −z, thickness → local y
+  geo.computeVertexNormals()
+  return geo
+}
+
+/** A ring or bushing on a rod: a tube with a hole, along local y. */
+function ringGeometry(rIn: number, rOut: number, h: number, phi = Math.PI * 2) {
+  const e = Math.min(0.012, h / 4)
+  const prof = [
+    [rIn, -h / 2], [rOut - e, -h / 2], [rOut, -h / 2 + e], [rOut, h / 2 - e], [rOut - e, h / 2], [rIn, h / 2], [rIn, -h / 2],
+  ].map(([x, y]) => new THREE.Vector2(x, y))
+  return new THREE.LatheGeometry(prof, 28, 0, phi)
 }
 
 function buildPieces(model: Model3D): Piece[] {
   const pieces: Piece[] = []
   const map = connectorById(model)
-  const hub = (id: string | Vec3) => {
+  const geos = new Map<string, THREE.BufferGeometry>()
+  const cached = (key: string, make: () => THREE.BufferGeometry) => {
+    let g = geos.get(key)
+    if (!g) { g = make(); geos.set(key, g) }
+    return g
+  }
+
+  /** How far a rod end stops short of the point it is attached to. */
+  const inset = (id: string | Vec3, along: THREE.Vector3) => {
     if (typeof id !== 'string') return 0
     const c = map.get(id)!
     const p = model.parts[c.part]
-    if (p.kind === 'adapter' || p.kind === 'spacer') return 0.1
-    if (p.kind === 'hub') return 0.12
-    return p.size === 'groot' ? 0.15 : 0.11
+    if (p.kind === 'connector') {
+      const { normal } = frameOf(model, c)
+      // Through the centre hole: poke out a little on the other side.
+      if (Math.abs(along.dot(v(normal))) > 0.9) return -(DIMS[p.size].t / 2 + 0.02)
+      return DIMS[p.size].tip
+    }
+    if (p.kind === 'hub') return 0.085
+    if (p.kind === 'adapter') return 0.1
+    return 0
   }
 
   for (const r of model.rods) {
@@ -45,88 +77,88 @@ function buildPieces(model: Model3D): Piece[] {
     const [pa, pb] = rodEnds(model, r, map)
     const a = v(pa), b = v(pb)
     const dir = b.clone().sub(a).normalize()
-    // The rod ends just inside the connector's hub.
-    const a2 = a.clone().addScaledVector(dir, hub(r.from) * 0.55)
-    const b2 = b.clone().addScaledVector(dir, -hub(r.to) * 0.55)
-    const rad = part.size === 'groot' ? 0.055 : 0.042
-    const mat = material(part.color)
+    const a2 = a.clone().addScaledVector(dir, inset(r.from, dir))
+    const b2 = b.clone().addScaledVector(dir, -inset(r.to, dir.clone().negate()))
+    const L = a2.distanceTo(b2)
+    const mat = material(part.color, 0.3)
+    const geo = cached(`rod:${part.size}:${L.toFixed(3)}`, () =>
+      new THREE.LatheGeometry(rodProfile(L, part.size).map(([x, y]) => new THREE.Vector2(x, y)), 16))
+    const m = shade(new THREE.Mesh(geo, mat))
+    m.position.copy(a2)
+    m.quaternion.setFromUnitVectors(Y, dir)
     const g = new THREE.Group()
-    g.add(stick(a2, b2, rad, mat))
-    // Small rims near both ends, like the real rods.
-    for (const [end, s] of [[a2, 1], [b2, -1]] as const) {
-      const p = end.clone().addScaledVector(dir, s * 0.06)
-      g.add(stick(p.clone().addScaledVector(dir, -0.018), p.clone().addScaledVector(dir, 0.018), rad * 1.35, mat))
-    }
+    g.add(m)
     pieces.push({ step: r.step, obj: g, mats: [mat], from: new THREE.Vector3() })
   }
 
   for (const c of model.connectors) {
     const part = model.parts[c.part]
     const mat = material(part.color)
+    const mats = [mat]
     const g = new THREE.Group()
     const { normal, dir } = frameOf(model, c)
     const axisTo = (a: Vec3) => g.quaternion.setFromUnitVectors(Y, v(a).normalize())
-    if (part.kind === 'wheel' || part.kind === 'spacer' || part.kind === 'cap') {
-      // Round parts on a rod: wheel, ring, cap.
-      const [r, h] = part.kind === 'wheel' ? [0.5, 0.22] : part.kind === 'cap' ? [0.1, 0.16] : part.size === 'groot' ? [0.12, 0.22] : [0.1, 0.09]
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, part.kind === 'wheel' ? 48 : 20), mat)
-      m.castShadow = true
-      g.add(m)
-      if (part.kind === 'wheel') {
-        // Rim and hub, so it reads as a wheel.
-        const dark = material('#7d8187')
-        const rim = new THREE.Mesh(new THREE.TorusGeometry(r, 0.05, 10, 48), dark)
-        rim.rotation.x = Math.PI / 2
-        const hubm = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, h + 0.04, 20), dark)
-        g.add(rim, hubm)
+    const rodR = DIMS.groot.rod
+    if (part.kind === 'wheel') {
+      // Grey wheel with a dark tyre, a raised axle boss and holes in the disc.
+      const dark = material('#2d2f33', 0.7)
+      mats.push(dark)
+      const tyre = shade(new THREE.Mesh(cached('tyre', () => new THREE.TorusGeometry(0.42, 0.085, 14, 56)), dark))
+      tyre.rotation.x = Math.PI / 2
+      const disc = shade(new THREE.Mesh(cached('wheel-disc', () => ringGeometry(0.06, 0.36, 0.1)), mat))
+      const boss = shade(new THREE.Mesh(cached('wheel-boss', () => ringGeometry(rodR + 0.004, 0.11, 0.24)), mat))
+      g.add(tyre, disc, boss)
+      for (let i = 0; i < 6; i++) {
+        const hole = new THREE.Mesh(cached('wheel-hole', () => new THREE.CylinderGeometry(0.045, 0.045, 0.104, 16)), dark)
+        const a = (i * Math.PI) / 3
+        hole.position.set(Math.cos(a) * 0.23, 0, Math.sin(a) * 0.23)
+        g.add(hole)
       }
       axisTo(c.axis ?? [0, 1, 0])
+    } else if (part.kind === 'spacer') {
+      const geo = part.id === 'ring-grijs' ? cached('bus', () => ringGeometry(rodR + 0.004, 0.085, 0.2))
+        : part.id.startsWith('klem') ? cached('klem', () => ringGeometry(DIMS.klein.rod + 0.003, 0.07, 0.07, Math.PI * 1.7))
+          : cached('ring', () => ringGeometry(DIMS.klein.rod + 0.003, 0.085, 0.05))
+      if (part.id.startsWith('klem')) mat.side = THREE.DoubleSide
+      g.add(shade(new THREE.Mesh(geo, mat)))
+      axisTo(c.axis ?? [0, 1, 0])
+    } else if (part.kind === 'cap') {
+      // A rounded cap on the end of a rod.
+      const [rr, h] = part.id === 'kapje' ? [0.075, 0.09] : [0.058, 0.07]
+      g.add(shade(new THREE.Mesh(cached('cap:' + part.id, () => new THREE.CapsuleGeometry(rr, h, 6, 20)), mat)))
+      axisTo(c.axis ?? [0, 1, 0])
     } else if (part.kind === 'hub') {
-      // A 3D connector: a ball with a claw towards every rod.
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.12, 20, 14), mat)
-      ball.castShadow = true
-      g.add(ball)
+      // A ball with a socket towards every rod.
+      g.add(shade(new THREE.Mesh(cached('ball', () => new THREE.SphereGeometry(0.1, 28, 20)), mat)))
+      const dark = material('#4a4d52', 0.6)
+      mats.push(dark)
       for (const d of rodDirections(model, c)) {
-        const claw = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.14, 10), mat)
-        claw.position.copy(v(d).multiplyScalar(0.15))
-        claw.quaternion.setFromUnitVectors(Y, v(d))
-        g.add(claw)
+        const sock = shade(new THREE.Mesh(cached('socket', () => ringGeometry(DIMS.klein.rod + 0.004, 0.055, 0.06)), mat))
+        sock.position.copy(v(d).multiplyScalar(0.095))
+        sock.quaternion.setFromUnitVectors(Y, v(d))
+        g.add(sock)
       }
     } else if (part.kind === 'adapter') {
-      // A small clip around the meeting point of two rods.
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.26, 0.11), mat)
-      box.castShadow = true
+      const box = shade(new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.26, 0.11), mat))
       g.add(box)
       g.quaternion.setFromUnitVectors(Y, v(dir))
     } else {
-      const r = part.size === 'groot' ? 0.15 : 0.11
-      const t = 0.07
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, t, 28), mat)
-      disc.castShadow = true
-      g.add(disc)
-      // Claws for every slot, in the plane of the connector (local x–z plane),
-      // turned so that the rods sit in slots.
+      // Flat connector, turned so that its slots line up with the rods.
       const nn = v(normal), xx = v(dir), yy = new THREE.Vector3().crossVectors(nn, xx)
       const used = rodDirections(model, c).filter((d) => Math.abs(v(d).dot(nn)) < 0.99)
         .map((d) => Math.round((Math.atan2(v(d).dot(yy), v(d).dot(xx)) * 180) / Math.PI / 45) * 45)
       const slotsOf = part.slots ?? [0]
       const turn = [0, 45, 90, 135, 180, 225, 270, 315].find((o) =>
         used.every((a) => slotsOf.some((sl) => (((sl + o - a) % 360) + 360) % 360 === 0))) ?? 0
-      for (const angle of slotsOf.map((sl) => sl + turn)) {
-        const rad = (angle * Math.PI) / 180
-        const claw = new THREE.Mesh(new THREE.BoxGeometry(r * 0.9, t, 0.05), mat)
-        claw.position.set(Math.cos(rad) * r * 1.2, 0, -Math.sin(rad) * r * 1.2)
-        claw.rotation.y = rad
-        claw.castShadow = true
-        g.add(claw)
-      }
+      const m = shade(new THREE.Mesh(cached('conn:' + part.id, () => connectorGeometry(part)), mat))
+      m.rotation.y = (turn * Math.PI) / 180
+      g.add(m)
       // Local y = normal, local x = slot 0, local -z = slot 90.
-      const n = v(normal), x = v(dir)
-      const z = new THREE.Vector3().crossVectors(x, n)
-      g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, n, z))
+      const z = new THREE.Vector3().crossVectors(xx, nn)
+      g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xx, nn, z))
     }
     g.position.copy(v(c.at))
-    pieces.push({ step: c.step, obj: g, mats: [mat], from: new THREE.Vector3() })
+    pieces.push({ step: c.step, obj: g, mats, from: new THREE.Vector3() })
   }
   return pieces
 }
@@ -296,42 +328,63 @@ export const Knex3D = forwardRef<Knex3DHandle, { model: Model3D; step: number; c
   return <div ref={host} className={className} />
 })
 
-/** Small picture of a part, for the parts list. */
+/** Small picture of a part, for the parts list: the same shapes as in 3D. */
 export function PartIcon({ part }: { part: Model3D['parts'][string] }) {
+  const edge = 'rgb(0 0 0 / .28)'
   if (part.kind === 'rod') {
-    const w = part.size === 'groot' ? 52 : 34
+    // Side view: tip, groove and collar at both ends.
+    const w = part.size === 'groot' ? 52 : 36, h = part.size === 'groot' ? 7 : 5
+    const x0 = (56 - w) / 2, y = 10 - h / 2
     return (
       <svg viewBox="0 0 56 20" width="56" height="20" aria-hidden="true">
-        <rect x={(56 - w) / 2} y="6" width={w} height="8" rx="4" fill={part.color} stroke="rgb(0 0 0 / .25)" />
+        <rect x={x0} y={y} width={w} height={h} rx={h / 2} fill={part.color} stroke={edge} />
+        {[x0 + 5, x0 + w - 5].map((x) => <line key={x} x1={x} y1={y + 0.5} x2={x} y2={y + h - 0.5} stroke={edge} strokeWidth="1.4" />)}
+        {[x0 + 8, x0 + w - 9].map((x) => <rect key={x} x={x} y={y - 1} width="1.6" height={h + 2} rx=".8" fill={part.color} stroke={edge} strokeWidth=".7" />)}
       </svg>
     )
   }
   if (part.kind === 'wheel') {
-    return <svg viewBox="-14 -14 28 28" width="40" height="40" aria-hidden="true"><circle r="12" fill={part.color} stroke="#7d8187" strokeWidth="3" /><circle r="4" fill="#7d8187" /></svg>
+    return (
+      <svg viewBox="-14 -14 28 28" width="40" height="40" aria-hidden="true">
+        <circle r="12.5" fill="#2d2f33" /><circle r="9.5" fill={part.color} stroke={edge} />
+        {[0, 1, 2, 3, 4, 5].map((i) => <circle key={i} cx={Math.cos(i * Math.PI / 3) * 6} cy={Math.sin(i * Math.PI / 3) * 6} r="1.6" fill="#2d2f33" />)}
+        <circle r="2.6" fill={part.color} stroke={edge} /><circle r="1.1" fill="#2d2f33" />
+      </svg>
+    )
   }
-  if (part.kind === 'spacer' || part.kind === 'cap') {
-    return <svg viewBox="0 0 56 20" width="56" height="20" aria-hidden="true"><rect x="20" y="3" width="16" height="14" rx={part.kind === 'cap' ? 6 : 3} fill={part.color} stroke="rgb(0 0 0 / .25)" /></svg>
+  if (part.kind === 'spacer') {
+    const klem = part.id.startsWith('klem')
+    return (
+      <svg viewBox="-14 -14 28 28" width="40" height="40" aria-hidden="true">
+        <circle r="8" fill="none" stroke={part.color} strokeWidth="6" strokeDasharray={klem ? '42 8' : undefined} transform="rotate(-70)" />
+        <circle r="11" fill="none" stroke={edge} strokeWidth=".8" strokeDasharray={klem ? '57 12' : undefined} transform="rotate(-70)" />
+      </svg>
+    )
+  }
+  if (part.kind === 'cap') {
+    return <svg viewBox="0 0 56 20" width="56" height="20" aria-hidden="true"><rect x="20" y="2" width="16" height="16" rx="7" fill={part.color} stroke={edge} /></svg>
   }
   if (part.kind === 'hub') {
     return (
       <svg viewBox="-14 -14 28 28" width="40" height="40" aria-hidden="true">
-        {[0, 45, 90, 135].map((a) => { const r = (a * Math.PI) / 180; return <line key={a} x1={-Math.cos(r) * 12} y1={Math.sin(r) * 12} x2={Math.cos(r) * 12} y2={-Math.sin(r) * 12} stroke={part.color} strokeWidth="4" strokeLinecap="round" /> })}
-        <circle r="7" fill={part.color} stroke="rgb(0 0 0 / .25)" />
+        {[0, 90, 180, 270].map((a) => <rect key={a} x="6" y="-3.2" width="5.5" height="6.4" rx="1.2" fill={part.color} stroke={edge} transform={`rotate(${a})`} />)}
+        <circle r="7.5" fill={part.color} stroke={edge} />
+        <circle r="7.5" fill="none" stroke="rgb(255 255 255 / .5)" strokeWidth="1.5" strokeDasharray="6 40" transform="rotate(200)" />
       </svg>
     )
   }
   if (part.kind === 'adapter') {
-    return <svg viewBox="0 0 56 20" width="56" height="20" aria-hidden="true"><rect x="20" y="2" width="16" height="16" rx="3" fill={part.color} stroke="rgb(0 0 0 / .25)" /></svg>
+    return <svg viewBox="0 0 56 20" width="56" height="20" aria-hidden="true"><rect x="20" y="2" width="16" height="16" rx="3" fill={part.color} stroke={edge} /></svg>
   }
+  // Flat connector from the front, its slots fanned upwards.
   const slots = part.slots ?? [0]
+  const mean = slots.length >= 8 ? 90 : (Math.min(...slots) + Math.max(...slots)) / 2
+  const outline = connectorOutline(slots.map((s) => s + 90 - mean), part.size)
+  const hole = holeOutline(part.size)
+  const k = 12.5 / DIMS.groot.R * (part.size === 'groot' ? 1 : 0.85)
   return (
     <svg viewBox="-14 -14 28 28" width="40" height="40" aria-hidden="true">
-      {slots.map((a) => {
-        const r = (a * Math.PI) / 180
-        return <line key={a} x1="0" y1="0" x2={Math.cos(r) * 12} y2={-Math.sin(r) * 12} stroke={part.color} strokeWidth="5" strokeLinecap="round" />
-      })}
-      <circle r="6.5" fill={part.color} stroke="rgb(0 0 0 / .25)" />
-      <circle r="2" fill="rgb(0 0 0 / .2)" />
+      <path d={svgPath(outline, k) + svgPath(hole, k)} fill={part.color} fillRule="evenodd" stroke={edge} strokeWidth=".8" strokeLinejoin="round" />
     </svg>
   )
 }
