@@ -5,6 +5,8 @@
 // angle between two rods on a connector must be a multiple of 45°.
 // Plain TypeScript, no three.js: the viewer turns this into meshes.
 
+import { AXLE_LENGTH, DIMS, type Size } from './partShapes'
+
 export type Vec3 = [number, number, number]
 
 /**
@@ -22,11 +24,15 @@ export interface Part {
   name: string
   color: string
   /** Rods: thickness class. Connectors: size of the hub. */
-  size: 'klein' | 'groot'
+  size: Size
   /** Connectors: slot angles in degrees, in the connector's plane. */
   slots?: number[]
   /** Rods: length from connector centre to connector centre (1 = classic green rod). */
   length?: number
+  /** Rods from thick to thin: the thickness at the `to` end. */
+  toSize?: Size
+  /** Number in the parts list of the booklet. */
+  no?: string
 }
 
 export interface Connector {
@@ -58,12 +64,18 @@ export interface Model3D {
   /** Where it comes from: booklet code and page of its first step. */
   code: string
   page: number
+  /** For our own designs: the box it can be built with. */
+  box?: string
   steps: number
   parts: Record<string, Part>
   connectors: Connector[]
   rods: Rod[]
   /** How sure we are that this matches the booklet. */
   note?: string
+  /** Two models on one page (IJshoorntje, Vis): 0 is the first, 1 the second. */
+  part?: number
+  /** From which side to look first (direction from the model to the eye). */
+  view?: Vec3
 }
 
 // ---- vector helpers ----
@@ -123,10 +135,69 @@ export function frameOf(m: Model3D, c: Connector): { normal: Vec3; dir: Vec3 } {
   return { normal: other ? norm(cross(dir, other)) : [0, 0, 1], dir }
 }
 
+/** Angles (degrees, multiples of 45) of the rods in a flat connector, seen in its own frame. */
+function usedSlots(m: Model3D, c: Connector, f = frameOf(m, c)): number[] {
+  const y = cross(f.normal, f.dir)
+  return rodDirections(m, c).filter((d) => Math.abs(dot(d, f.normal)) < 0.99)
+    .map((d) => Math.round(deg(Math.atan2(dot(d, y), dot(d, f.dir))) / 45) * 45)
+}
+
+/** How far to turn a flat connector (degrees) so that every rod sits in a slot; undefined = impossible. */
+export function slotTurn(m: Model3D, c: Connector, f = frameOf(m, c)): number | undefined {
+  const slots = m.parts[c.part].slots ?? [0]
+  const used = usedSlots(m, c, f)
+  // A given direction fixes slot 0; otherwise any turn will do.
+  const turns = c.dir ? [0] : [0, 45, 90, 135, 180, 225, 270, 315]
+  return turns.find((o) => used.every((a) => slots.some((s) => (((s + o - a) % 360) + 360) % 360 === 0)))
+}
+
+/** How far a rod's tip stays away from the point it is attached to. */
+export function inset(m: Model3D, end: string | Vec3, along: Vec3, map = connectorById(m)): number {
+  if (typeof end !== 'string') return 0
+  const c = map.get(end)!
+  const p = m.parts[c.part]
+  if (p.kind === 'hub') return DIMS[p.size].tip
+  if (p.kind !== 'connector') return 0
+  return Math.abs(dot(along, frameOf(m, c).normal)) > 0.99 ? 0 : DIMS[p.size].tip
+}
+
+/** Real length of a rod, tip to tip. */
+export const rodLength = (p: Part) => (p.length ?? 1) - DIMS[p.size].tip - DIMS[p.toSize ?? p.size].tip
+
+interface Seat { c: Connector; at: number; half: number }
+
+/** Everything threaded onto a rod (through its centre hole), by place along the rod. */
+function threaded(m: Model3D, r: Rod, map = connectorById(m)): { seats: Seat[]; length: number } {
+  const [a, b] = rodEnds(m, r, map)
+  const d = norm(sub(b, a)), length = len(sub(b, a))
+  const seats: Seat[] = []
+  for (const c of m.connectors) {
+    const p = m.parts[c.part]
+    const round = ON_AXLE.includes(p.kind)
+    if (!round && p.kind !== 'connector') continue
+    const axis = round ? norm(c.axis ?? [0, 1, 0]) : frameOf(m, c).normal
+    if (Math.abs(dot(axis, d)) < 0.99) continue
+    const rel = sub(c.at, a), at = dot(rel, d)
+    if (len(sub(rel, scale(d, at))) > 0.02) continue
+    const half = (AXLE_LENGTH[p.id] ?? DIMS[p.size].t) / 2
+    // A cap may stick out past the end of the rod, but must hold on to it.
+    const room = p.kind === 'cap' ? half * 0.6 : -half * 0.6
+    if (at < -room || at > length + room) continue
+    seats.push({ c, at, half })
+  }
+  return { seats: seats.sort((x, y) => x.at - y.at), length }
+}
+
 /** Any unit vector at right angles to v. */
 export function perpendicular(v: Vec3): Vec3 {
   const t: Vec3 = Math.abs(v[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]
   return norm(cross(v, t))
+}
+
+/** Distance from a point to a rod. */
+function nearRod([a, b]: [Vec3, Vec3], p: Vec3) {
+  const d = sub(b, a), k = Math.max(0, Math.min(1, dot(sub(p, a), d) / dot(d, d)))
+  return len(sub(p, add(a, scale(d, k))))
 }
 
 export interface Problem { what: string; detail: string }
@@ -143,21 +214,49 @@ export function validate(m: Model3D, tolerance = 0.02): Problem[] {
     const [a, b] = rodEnds(m, r, map)
     const l = len(sub(b, a))
     lengths.set(r.part, [...(lengths.get(r.part) ?? []), l])
-    const want = m.parts[r.part].length
-    if (want && Math.abs(l - want) > tolerance * want) problems.push({ what: r.id, detail: `${m.parts[r.part].name} is ${l.toFixed(3)} lang, hoort ${want.toFixed(3)}` })
+    const part = m.parts[r.part]
+    if (part.length) {
+      // Tip to tip, as in reality: what is left between the two attachments.
+      const d = norm(sub(b, a))
+      const room = l - inset(m, r.from, d, map) - inset(m, r.to, d, map)
+      if (Math.abs(room - rodLength(part)) > tolerance) problems.push({ what: r.id, detail: `${part.name}: ruimte ${room.toFixed(3)}, staaf ${rodLength(part).toFixed(3)}` })
+      // A thin rod does not click into a big connector, or the other way round.
+      for (const [e, size] of [[r.from, part.size], [r.to, part.toSize ?? part.size]] as const) {
+        const c = typeof e === 'string' ? m.parts[map.get(e)!.part] : undefined
+        if (c && c.kind !== 'adapter' && c.size !== size) problems.push({ what: r.id, detail: `${part.name} (${size}) past niet in ${c.name} (${c.size})` })
+      }
+    }
     if (r.step < 1 || r.step > m.steps) problems.push({ what: r.id, detail: `stap ${r.step} bestaat niet` })
   }
   for (const [part, ls] of lengths) {
+    if (m.parts[part].length) continue // checked above, tip to tip
     const ref = ls[0]
     if (ls.some((l) => Math.abs(l - ref) > tolerance * ref)) problems.push({ what: part, detail: `staven van één soort zijn niet even lang: ${ls.map((l) => l.toFixed(3)).join(', ')}` })
+  }
+  // Parts on an axle: on a rod that is there, and not inside each other.
+  const onRod = new Set<string>()
+  if (!problems.length) for (const r of m.rods) {
+    const { seats } = threaded(m, r, map)
+    seats.forEach((x) => onRod.add(x.c.id))
+    for (let i = 1; i < seats.length; i++) {
+      const [x, y] = [seats[i - 1], seats[i]]
+      // A tyre goes around a wheel.
+      if (new Set([x.c.part, y.c.part]).size === 2 && [x, y].every((q) => ['wiel', 'band'].includes(q.c.part))) continue
+      if (y.at - x.at < x.half + y.half - 0.015) problems.push({ what: y.c.id, detail: `zit in ${x.c.id} (te weinig ruimte op de as)` })
+    }
   }
   for (const c of m.connectors) {
     if (!m.parts[c.part]) problems.push({ what: c.id, detail: `onbekend onderdeel ${c.part}` })
     if (c.step < 1 || c.step > m.steps) problems.push({ what: c.id, detail: `stap ${c.step} bestaat niet` })
     const part = m.parts[c.part]
-    if (part && ON_AXLE.includes(part.kind)) continue
+    if (part && ON_AXLE.includes(part.kind)) {
+      if (!onRod.has(c.id)) problems.push({ what: c.id, detail: `${part.name} zit niet op een staaf` })
+      continue
+    }
     const dirs = rodDirections(m, c)
-    if (!dirs.length) problems.push({ what: c.id, detail: 'zit nergens aan vast' })
+    const slidIn = m.connectors.some((o) => o !== c && len(sub(o.at, c.at)) < 1e-6)
+    const clipped = part?.kind === 'adapter' && m.rods.some((r) => nearRod(rodEnds(m, r, map), c.at) < 0.14)
+    if (!dirs.length && !slidIn && !clipped && !onRod.has(c.id)) problems.push({ what: c.id, detail: 'zit nergens aan vast' })
     if (part?.kind === 'adapter') {
       // An adapter joins two rods in one straight line.
       if (dirs.length === 2 && dot(dirs[0], dirs[1]) > -0.999) problems.push({ what: c.id, detail: 'staven in een klemmetje liggen niet in één lijn' })
@@ -186,6 +285,7 @@ export function validate(m: Model3D, tolerance = 0.02): Problem[] {
         }
       }
     }
+    if (part.kind === 'connector' && part.slots && !problems.length && slotTurn(m, c) === undefined) problems.push({ what: c.id, detail: `${part.name}: een staaf zit waar geen gaatje is` })
     // More rods than slots cannot be built.
     if (part.kind === 'connector' && part.slots && groups[0].length > part.slots.length) problems.push({ what: c.id, detail: `${groups[0].length} staven, maar maar ${part.slots.length} gaatjes` })
   }
@@ -215,5 +315,5 @@ export function bounds(m: Model3D): { center: Vec3; radius: number } {
   const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity]
   for (const p of pts) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]) }
   const center = scale(add(lo, hi), 0.5)
-  return { center, radius: Math.max(...pts.map((p) => len(sub(p, center))), 0.5) }
+  return { center, radius: Math.max(...pts.map((p) => len(sub(p, center))), 0.5) + 0.25 }
 }

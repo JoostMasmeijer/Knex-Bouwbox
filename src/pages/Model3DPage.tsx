@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { Knex3D, PartIcon, type Knex3DHandle } from '../components/Knex3D'
+import { PartIcon } from '../components/PartIcon'
+import { Knex3D, type Knex3DHandle } from '../components/Knex3D'
 import { model3dById, models3dFor } from '../data/models3d'
 import { toDutch } from '../data/names-nl'
 import { partsFor } from '../lib/knex3d'
@@ -42,7 +43,7 @@ export function Model3DPage({ id }: { id: string }) {
 
       <div className="m3d-stage">
         <Knex3D ref={view} model={model} step={step} className="m3d-canvas" />
-        {model.note && <p className="m3d-note">Proef · {model.note}</p>}
+        {model.note && <p className="m3d-note">{model.note}</p>}
         {siblings.length > 0 && (
           <div className="m3d-also">
             {siblings.map((m) => (

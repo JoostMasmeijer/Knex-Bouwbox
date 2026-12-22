@@ -50,21 +50,33 @@ describe('3D models', () => {
   it('uses no more parts than are in the box', () => {
     for (const m of MODELS_3D.filter((x) => x.code === '12418')) {
       for (const { part, count } of partsFor(m)) {
-        if (!PARTS[part.id]) continue // older model with its own parts
         expect(count, `${m.id}: ${part.name}`).toBeLessThanOrEqual(SET_12418[part.id] ?? 0)
       }
     }
   })
-  it('rocket: the four legs of the point meet in one ball', () => {
-    const r = MODELS_3D.find((m) => m.id === '12418-raket')!
-    expect(r.rods.filter((x) => x.to === 'punt')).toHaveLength(4)
-    expect(partsFor(r, 1).length).toBeGreaterThan(5)
+  it('small steps: at most five parts', () => {
+    for (const m of MODELS_3D) for (let i = 1; i <= m.steps; i++) {
+      expect(partsFor(m, i).reduce((n, x) => n + x.count, 0), `${m.id} stap ${i}`).toBeLessThanOrEqual(5)
+    }
+  })
+  it('refuses a thin rod in a big connector and a rod where there is no slot', () => {
+    const bad = (slot0: number, rod: string): Model3D => ({
+      id: 't', name: 'T', code: '0', page: 1, steps: 1, parts: PARTS,
+      connectors: [
+        { id: 'a', part: 'c-grijs', at: [0, 0, 0], step: 1, normal: [0, 0, 1], dir: [Math.cos(slot0), Math.sin(slot0), 0] },
+        { id: 'b', part: 'c-wit', at: [1, 0, 0], step: 1, normal: [0, 0, 1] },
+      ],
+      rods: [{ id: '1', part: rod, from: 'a', to: 'b', step: 1 }],
+    })
+    expect(validate(bad(0, 'groen'))).toEqual([])
+    expect(validate(bad(Math.PI / 2, 'groen')).some((p) => /geen gaatje/.test(p.detail))).toBe(true)
+    expect(validate(bad(0, 'i-geel')).some((p) => /past niet in/.test(p.detail))).toBe(true)
   })
   it('finds the 3D model for a booklet page', () => {
     expect(models3dFor('12418', 4).map((m) => m.name)).toContain('Ice Cream Cone')
     expect(models3dFor('12418', 4).map((m) => m.name)).toContain('Fish')
-    expect(models3dFor('12418', 8, 9).map((m) => m.name)).toEqual(['Rocket Ship'])
-    expect(models3dFor('12418', 5)).toEqual([])
+    expect(models3dFor('12418', 8, 9).map((m) => m.name)).toEqual([])
+    expect(models3dFor('12418', 5).map((m) => m.name)).toEqual(['Coconut Tree'])
     expect(models3dFor(undefined, 4)).toEqual([])
   })
 })

@@ -1,218 +1,267 @@
-import { add, norm, polar, scale, sub, type Connector, type Model3D, type Part, type Rod, type Vec3 } from '../lib/knex3d'
+import { add, cross, norm, scale, type Connector, type Model3D, type Rod, type Vec3 } from '../lib/knex3d'
+import { DIMS } from '../lib/partShapes'
 import { PARTS as LIB } from './parts'
 
-// Models rebuilt in 3D from the booklet drawings, by hand. Unit: one short
-// (micro) rod from connector centre to connector centre. Lengths follow from
-// K'NEX geometry, not from the drawing; validate() checks every model.
+// Models rebuilt in 3D from the booklet, by hand and compared with it. Only
+// models that match part by part are here; the others open in the booklet.
+// Steps are small on purpose (about four parts), for children from 4 years:
+// the booklet's own steps are sometimes 25 parts at once.
 
-const PARTS: Record<string, Part> = {
-  'geel-lang': { id: 'geel-lang', kind: 'rod', name: 'lange gele staaf', color: '#f5a623', size: 'groot' },
-  'geel-kort': { id: 'geel-kort', kind: 'rod', name: 'korte gele staaf', color: '#f8c537', size: 'klein' },
-  'limoen-klem': { id: 'limoen-klem', kind: 'adapter', name: 'groen-geel klemmetje', color: '#c6db2b', size: 'klein' },
-  'grijs-hoek': { id: 'grijs-hoek', kind: 'connector', name: 'grijs hoekje', color: '#c9ccc7', size: 'groot', slots: [0, 45] },
-  'grijs-ster': { id: 'grijs-ster', kind: 'connector', name: 'grijs sterretje', color: '#d4d6d2', size: 'klein', slots: [0, 45, 90, 135, 180] },
-}
+const R2 = Math.SQRT2
+const H = R2 / 2 // a short black rod, or half the diagonal of a unit square
+const X: Vec3 = [1, 0, 0]
+const UP: Vec3 = [0, 1, 0]
+const p = (x: number, y: number, z = 0): Vec3 => [x, y, z]
+/** Direction in the picture plane; degrees from +x, towards +y. */
+const dir = (deg: number): Vec3 => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180), 0]
+const go = (from: Vec3, deg: number, l: number) => add(from, scale(dir(deg), l))
 
-const pick = (...ids: string[]) => Object.fromEntries(ids.map((id) => [id, PARTS[id]]))
+/** Slot 0 for a grey star whose notch (its missing slot) must point to `v`. */
+const notchTo = (normal: Vec3, v: Vec3): Vec3 => norm(add(v, cross(normal, v)))
 
-/** Ice Cream Cone (35 Model Ultimate, page 4): a flat ring on two long legs. */
-function iceCreamCone(): Model3D {
-  const leg = 1 + Math.SQRT2 // the 45° corners only close with this length
-  const at = (p: Vec3, a: number, l: number) => add(p, polar(a + 90, l)) // angle from straight up
-  const bottom: Vec3 = [0, 0, 0]
-  const left = at(bottom, 22.5, leg)
-  const c1 = at(left, 22.5, 1)
-  const c2 = at(c1, -22.5, 1)
-  const c3 = at(c2, -67.5, 1)
-  const c4 = at(c3, -112.5, 1)
-  const c5 = at(c4, -157.5, 1)
-  const right = at(c5, -202.5, 1)
-  return {
-    id: '12418-ijshoorntje',
-    name: 'Ice Cream Cone',
-    code: '12418',
-    page: 4,
-    steps: 2,
-    parts: pick('geel-lang', 'geel-kort', 'limoen-klem', 'grijs-hoek', 'grijs-ster'),
-    connectors: [
-      { id: 'punt', part: 'grijs-hoek', at: bottom, step: 1 },
-      { id: 'klemL', part: 'limoen-klem', at: left, step: 1 },
-      { id: 'klemR', part: 'limoen-klem', at: right, step: 1 },
-      ...[c1, c2, c3, c4, c5].map((p, i) => ({ id: 'ster' + (i + 1), part: 'grijs-ster', at: p, step: 2 })),
-    ],
-    rods: [
-      { id: 'beenL', part: 'geel-lang', from: 'punt', to: 'klemL', step: 1 },
-      { id: 'beenR', part: 'geel-lang', from: 'punt', to: 'klemR', step: 1 },
-      { id: 'r1', part: 'geel-kort', from: 'klemL', to: 'ster1', step: 2 },
-      { id: 'r2', part: 'geel-kort', from: 'ster1', to: 'ster2', step: 2 },
-      { id: 'r3', part: 'geel-kort', from: 'ster2', to: 'ster3', step: 2 },
-      { id: 'r4', part: 'geel-kort', from: 'ster3', to: 'ster4', step: 2 },
-      { id: 'r5', part: 'geel-kort', from: 'ster4', to: 'ster5', step: 2 },
-      { id: 'r6', part: 'geel-kort', from: 'ster5', to: 'klemR', step: 2 },
-    ],
-    note: 'Nagebouwd vanuit de tekening op blz. 4.',
-  }
-}
-
-
-// ---- a small building language ----
-// c(): a connector at a point. r(): a rod between two connectors (or to a free
-// point). out(): a rod from a connector in a direction, as long as its kind.
-// on(): a wheel, ring or cap on a rod (axis = the rod's direction).
 class Builder {
   connectors: Connector[] = []
   rods: Rod[] = []
+  step = 0
   private n = 0
-  private at(id: string) {
-    const c = this.connectors.find((x) => x.id === id)
-    if (!c) throw new Error('unknown connector ' + id)
-    return c.at
+  /** The next small step. */
+  next() { this.step++; return this }
+  /** A connector at a point. */
+  c(id: string, part: string, at: Vec3, extra: Partial<Connector> = {}) {
+    if (this.connectors.some((x) => x.id === id)) throw new Error('twice: ' + id)
+    this.connectors.push({ id, part, at, step: this.step, ...extra })
+    return this
   }
-  c(id: string, part: string, at: Vec3, step: number, extra: Partial<Connector> = {}) {
-    this.connectors.push({ id, part, at, step, ...extra })
-    return id
+  /** A flat connector in the picture plane, with slot 0 pointing to `slot0` degrees. */
+  flat(id: string, part: string, at: Vec3, slot0: number) {
+    return this.c(id, part, at, { normal: [0, 0, 1], dir: dir(slot0) })
   }
-  r(part: string, from: string | Vec3, to: string | Vec3, step: number) {
-    this.rods.push({ id: `${part}-${++this.n}`, part, from, to, step })
+  /** A rod between two connectors, or to a loose point. */
+  r(part: string, from: string | Vec3, to: string | Vec3) {
+    this.rods.push({ id: `${part}-${++this.n}`, part, from, to, step: this.step })
+    return this
   }
-  out(part: string, from: string, dir: Vec3, step: number): Vec3 {
-    const end = add(this.at(from), scale(norm(dir), LIB[part].length ?? 1))
-    this.r(part, from, end, step)
-    return end
-  }
-  on(id: string, part: string, at: Vec3, axis: Vec3, step: number) {
-    this.c(id, part, at, step, { axis })
-  }
-  model(m: Omit<Model3D, 'parts' | 'connectors' | 'rods'>): Model3D {
+  /** Something on a rod: wheel, ring, cap. */
+  on(id: string, part: string, at: Vec3, axis: Vec3) { return this.c(id, part, at, { axis }) }
+  model(m: Omit<Model3D, 'parts' | 'connectors' | 'rods' | 'steps'>): Model3D {
     const used = new Set([...this.connectors, ...this.rods].map((x) => x.part))
-    return { ...m, parts: Object.fromEntries([...used].map((id) => [id, LIB[id]])), connectors: this.connectors, rods: this.rods }
+    return { ...m, steps: this.step, parts: Object.fromEntries([...used].map((id) => [id, LIB[id]])), connectors: this.connectors, rods: this.rods }
   }
 }
 
-const UP: Vec3 = [0, 1, 0]
-const H = Math.SQRT1_2 // half the diagonal of a unit square
+/** Ice Cream Cone (page 4): a ring of thin rods on two long legs. */
+function iceCreamCone(): Model3D {
+  const b = new Builder()
+  // The legs lean 22.5°. The adapter sits where the thick and the thin rod meet.
+  const leg = 2 * R2 - DIMS.groot.tip + 0.004
+  const bottom = p(0, 0)
+  const left = go(bottom, 112.5, leg), right = go(bottom, 67.5, leg)
+  const s1 = go(bottom, 112.5, 2 + R2)
+  const s2 = go(s1, 67.5, 1), s3 = go(s2, 22.5, 1), s4 = go(s3, -22.5, 1), s5 = go(s4, -67.5, 1)
+  const flat = { normal: [0, 0, 1] as Vec3 }
+  b.next().flat('punt', 'c-grijs', bottom, 67.5).r('geel', 'punt', 'klemL').c('klemL', 'klem', left, { ...flat, dir: dir(112.5) })
+  b.next().r('geel', 'punt', 'klemR').c('klemR', 'klem', right, { ...flat, dir: dir(67.5) })
+  // Each star has its flat back outside; its slots look into the ring.
+  b.next().r('i-geel', 'klemL', 's1').flat('s1', 'k-lichtgrijs', s1, 292.5).r('i-geel', 's1', 's2')
+  b.next().r('i-geel', 'klemR', 's5').flat('s5', 'k-lichtgrijs', s5, 112.5).r('i-geel', 's5', 's4')
+  b.next().flat('s2', 'k-lichtgrijs', s2, 247.5).r('i-geel', 's2', 's3')
+  b.next().flat('s4', 'k-lichtgrijs', s4, 157.5).r('i-geel', 's4', 's3')
+  b.next().flat('s3', 'k-lichtgrijs', s3, 202.5)
+  return b.model({ id: '12418-ijshoorntje', name: 'Ice Cream Cone', code: '12418', page: 4, part: 0 })
+}
 
-/** Fish (35 Model Ultimate, page 4): flat, two rows of green connectors joined by blue rods. */
+/** Fish (page 4): two rows of green pieces joined by blue rods, and a fin. */
 function fish(): Model3D {
   const b = new Builder()
-  const p = (x: number, y: number): Vec3 => [x, y, 0]
-  const d = 1 + H // the tail notch: one green rod at 45°
-  // Step 1: the body. Top row, bottom row (mirror image), mouth and eye.
-  b.c('k1', 'c-groen', p(0, 2), 1); b.c('k2', 'c-groen', p(1, 2), 1); b.c('k3', 'c-groen', p(d, 2 - H), 1)
-  b.c('s1', 'c-groen', p(0, 0), 1); b.c('s2', 'c-groen', p(1, 0), 1); b.c('s3', 'c-groen', p(d, H), 1)
-  b.c('staartB', 'c-grijs', p(1 + 2 * H, 2), 1); b.c('staartO', 'c-grijs', p(1 + 2 * H, 0), 1)
-  b.c('mond', 'c-rood', p(-1, 1), 1)
-  for (const [a, z] of [['k1', 'k2'], ['k2', 'k3'], ['k3', 'staartB'], ['s1', 's2'], ['s2', 's3'], ['s3', 'staartO']]) b.r('groen', a, z, 1)
-  for (const [a, z] of [['k1', 's1'], ['k2', 's2'], ['staartB', 'staartO']]) b.r('blauw', a, z, 1)
-  b.r('wit', 'k1', 'mond', 1); b.r('wit', 'mond', 's1', 1)
-  const eye = norm([-1, -1, 0])
-  b.on('oog', 'dop', add(p(1, 2), scale(eye, 0.3)), eye, 1)
-  // Step 2: the fin, clipped onto the middle and last blue rod.
-  b.on('klem', 'klem-limoen', p(1, 1), UP, 2)
-  b.c('vin', 'k-lichtgrijs', p(1 + H, 1), 2)
-  b.on('klem2', 'klem-oranje', p(1 + 2 * H, 1), UP, 2)
-  b.r('i-zwart', 'klem', 'vin', 2); b.r('i-zwart', 'vin', 'klem2', 2)
-  return b.model({
-    id: '12418-vis', name: 'Fish', code: '12418', page: 4, steps: 2,
-    note: 'Nagebouwd vanuit de tekening op blz. 4. Het vinnetje (stap 2) is vereenvoudigd.',
-  })
+  const d = 1 + H, e = 1 + 2 * H
+  b.next().flat('mond', 'c-rood', p(-1, 1), -45).r('wit', 'mond', 'k1').r('wit', 'mond', 's1')
+  b.next().flat('k1', 'c-groen', p(0, 2), 225).flat('s1', 'c-groen', p(0, 0), 0).r('blauw', 'k1', 's1')
+  b.next().r('groen', 'k1', 'k2').flat('k2', 'c-groen', p(1, 2), 180).r('groen', 's1', 's2').flat('s2', 'c-groen', p(1, 0), 45)
+  b.next().r('blauw', 'k2', 's2')
+  // The eye: a green rod in the slot that looks down to the mouth, with a cap on it.
+  const eye = dir(225), tip = add(p(1, 2), scale(eye, DIMS.groot.tip + 0.46))
+  b.next().r('groen', 'k2', tip).c('oog', 'dop', add(tip, scale(eye, -0.09)), { axis: eye })
+  b.next().r('groen', 'k2', 'k3').flat('k3', 'c-groen', p(d, 2 - H), 0).r('groen', 's2', 's3').flat('s3', 'c-groen', p(d, H), 225)
+  b.next().r('groen', 'k3', 'staartB').flat('staartB', 'c-grijs', p(e, 2), 225).r('groen', 's3', 'staartO').flat('staartO', 'c-grijs', p(e, 0), 90)
+  b.next().r('blauw', 'staartB', 'staartO')
+  // The fin lies flat and clicks sideways onto the middle blue rod.
+  const back: Vec3 = norm([1, 0, 1])
+  const klem = add(p(1, 1), scale(back, 0.13))
+  const mid = add(klem, scale(back, H - DIMS.klein.tip))
+  b.next().c('vin', 'k-lichtgrijs', mid, { normal: UP, dir: [1, 0, 0] }).r('i-zwart', 'klem', 'vin').c('klem', 'klem', klem, { normal: UP, dir: back })
+  b.next().r('i-zwart', 'vin', 'vinO').c('vinO', 'k-oranje', add(mid, p(H, 0)), { normal: UP, dir: norm([-1, 0, -1]) })
+  b.next().r('i-zwart', 'vin', 'vinG').c('vinG', 'k-geel', add(mid, p(0, 0, -H)), { normal: UP }).r('i-geel', 'vinG', 'vinO')
+  return b.model({ id: '12418-vis', name: 'Fish', code: '12418', page: 4, part: 1 })
 }
 
-/** Rocket Ship (35 Model Ultimate, pages 8–9): a real 3D build around a centre column. */
-function rocket(): Model3D {
+/** Coconut Tree (page 5): two trunks with leaves, and two coconuts in front. */
+function coconutTree(): Model3D {
   const b = new Builder()
-  const R2 = Math.SQRT2
-  const z0 = 0.35 // the small black star sits on a ring above the base
-  // A point at distance r from the centre, height z, in direction deg (0 = right, 90 = front).
-  const at = (deg: number, r: number, z: number): Vec3 => {
-    const a = (deg * Math.PI) / 180
-    return [Math.cos(a) * r, z, Math.sin(a) * r]
+  const foot = -H - 2 * R2
+  // One half; the other is its mirror image, one short rod to the right.
+  const half = (s: 'L' | 'R') => {
+    const m = s === 'L' ? 1 : -1, x0 = s === 'L' ? 0 : H
+    const q = (x: number, y: number) => p(x0 + m * x, y)
+    // Slot 0 of a mirrored connector: mirror its last slot.
+    const slot = (a: number, n: number) => (m > 0 ? a : 180 - a - (n - 1) * 45)
+    const id = (n: string) => n + s
+    b.next().flat(id('voet'), 'k-geel', q(0, foot), slot(0, 3)).r('i-paars', id('voet'), id('rood')).flat(id('rood'), 'k-rood', q(0, -H), slot(270, 5))
+    b.next().r('i-zwart', id('rood'), id('ster')).flat(id('ster'), 'k-zwart', q(0, 0), slot(0, 8))
+    b.next().r('i-zwart', id('ster'), id('g1')).flat(id('g1'), 'k-lichtgrijs', q(0, H), slot(135, 4)).r('i-zwart', id('g1'), id('g2')).flat(id('g2'), 'k-lichtgrijs', q(-0.5, H + 0.5), slot(180, 4))
+    b.next().r('i-zwart', id('g2'), id('g3')).flat(id('g3'), 'k-lichtgrijs', q(-0.5 - H, H + 0.5), slot(225, 4)).r('i-zwart', id('g3'), id('g4')).flat(id('g4'), 'k-lichtgrijs', q(-1 - H, H), slot(270, 4))
+    b.next().r('roze', id('b1'), id('ster')).flat(id('b1'), 'c-groen', q(-H, H), slot(180, 4))
+    b.next().r('groen', id('b1'), id('b2')).flat(id('b2'), 'c-groen', q(-2 * H, 0), slot(270, 4)).r('groen', id('b2'), id('b3')).flat(id('b3'), 'c-groen', q(-2 * H, -1), slot(315, 4))
   }
-  const ribs = [180, 0, 90, 270] // steps 4, 5 and 6 (two at once)
-  const fins = [135, 45, 225, 315] // steps 7, 8 and 9 (two at once)
-
-  // Step 1: the base. A white star in the middle, four blue stars around it.
-  b.c('midden', 'c-wit', [0, 0, 0], 1, { normal: UP })
-  ribs.forEach((deg, i) => {
-    const id = 'voet' + i
-    b.c(id, 'c-blauw', at(deg, 1, 0), 1, { normal: UP })
-    b.r('groen', 'midden', id, 1)
-    // A white rod straight down through each blue star, with a beige cap on top.
-    const top = add(at(deg, 1, 0), [0, 0.3, 0])
-    b.r('wit', top, add(top, [0, -R2, 0]), 1)
-    b.on('kap' + i, 'kapje', top, UP, 1)
-  })
-  ribs.forEach((_, i) => b.r('wit', 'voet' + i, 'voet' + [2, 3, 1, 0][i], 1))
-  // The axle in the middle: ring, small black star and a cap on top; ring and cap below.
-  b.c('naaf0', 'k-zwart', [0, z0, 0], 1, { normal: UP, dir: [1, 0, 0] })
-  b.r('limoen', [0, z0 - R2, 0], 'naaf0', 1)
-  b.on('bus', 'ring-grijs', [0, z0 / 2, 0], UP, 1)
-  b.on('dop0', 'dop', [0, z0 + 0.14, 0], UP, 1)
-  b.on('ring0', 'ring-blauw', [0, z0 - R2 + 0.32, 0], UP, 1)
-  b.on('dop1', 'dop', [0, z0 - R2 + 0.15, 0], UP, 1)
-
-  // Steps 2 and 3: a wheel, ring and cap on each white rod.
-  ribs.forEach((deg, i) => {
-    const step = i % 2 === 0 ? 2 : 3
-    b.on('wiel' + i, 'wiel', at(deg, 1, -0.7), UP, step)
-    b.on('wring' + i, 'ring-blauw', at(deg, 1, -0.93), UP, step)
-    b.on('wdop' + i, 'dop', at(deg, 1, -1.04), UP, step)
-  })
-
-  // Step 6 also brings the centre: grey ball and black star above it, joined by a grey rod.
-  b.c('naaf1', 'k-bol', [0, z0 + 1, 0], 6, { normal: UP, dir: [1, 0, 0] })
-  b.c('naaf2', 'k-zwart', [0, z0 + 2, 0], 6, { normal: UP, dir: [1, 0, 0] })
-  b.c('top', 'c-wit', [0, z0 + 1 + R2, 0], 9, { normal: UP })
-  b.r('i-grijs', 'naaf1', 'top', 6)
-
-  // Steps 4–6: four ribs. Each is a flat frame standing up, pointing outwards.
-  ribs.forEach((deg, i) => {
-    const step = i < 2 ? 4 + i : 6
-    const k = (n: string) => n + i
-    b.c(k('hoekB'), 'k-geel', at(deg, 1, z0), step) // bottom, inner
-    b.c(k('ster'), 'k-zwart', at(deg, 1, z0 + 1), step) // middle, inner
-    b.c(k('kop'), 'k-rood', at(deg, 1, z0 + 2), step) // top, inner
-    b.c(k('arm'), 'k-rood', at(deg, 2, z0 + 1), step) // middle, outer
-    b.c(k('voetje'), 'k-geel', at(deg, 2, z0), step) // bottom, outer
-    b.r('i-geel', k('hoekB'), k('ster'), step); b.r('i-geel', k('ster'), k('kop'), step)
-    b.r('i-geel', k('ster'), k('arm'), step); b.r('i-geel', k('arm'), k('voetje'), step)
-    b.r('i-grijs', k('kop'), k('arm'), step); b.r('i-grijs', k('ster'), k('voetje'), step)
-    // Into the centre column: three yellow rods straight in, one grey rod at a slant.
-    b.r('i-geel', k('hoekB'), 'naaf0', step); b.r('i-geel', k('ster'), 'naaf1', step); b.r('i-geel', k('kop'), 'naaf2', step)
-    b.r('i-grijs', k('hoekB'), 'naaf1', step)
-    // The little leg that sticks out at the bottom.
-    b.out('i-geel', k('voetje'), sub(at(deg, 1, 1), at(deg, 0, 0)), step)
-  })
-
-  // Steps 7–9: four fins between the ribs; step 9 also puts the white star on top.
-  fins.forEach((deg, i) => {
-    const step = i < 2 ? 7 + i : 9
-    const k = (n: string) => n + i
-    b.c(k('vinvoet'), 'k-blauw', at(deg, 1, z0), step)
-    b.c(k('vinmidden'), 'c-geel', at(deg, 1, z0 + R2), step)
-    b.c(k('vintop'), 'c-groen', at(deg, 1, z0 + 1 + R2), step)
-    b.r('i-geel', k('vinvoet'), 'naaf0', step)
-    b.r('limoen', k('vinvoet'), k('vinmidden'), step)
-    b.r('groen', k('vinmidden'), k('vintop'), step)
-    b.r('groen', k('vintop'), 'top', step)
-  })
-
-  // Step 10: the point. Four legs from the red tops, meeting in a grey ball.
-  const tip = [0, z0 + 3 + R2, 0] as Vec3
-  b.c('punt', 'k-bol', tip, 10, { normal: UP, dir: [1, 0, 0] })
-  ribs.forEach((deg, i) => {
-    const l1 = b.c('poot' + i, 'k-lichtgrijs', at(deg, 0.5, z0 + 2.5), 10)
-    const l2 = b.c('knie' + i, 'k-lichtgrijs', at(deg, 0.5, z0 + 2.5 + R2), 10)
-    b.r('i-zwart', 'kop' + i, l1, 10); b.r('i-grijs', l1, l2, 10); b.r('i-zwart', l2, 'punt', 10)
-  })
-
-  return b.model({
-    id: '12418-raket', name: 'Rocket Ship', code: '12418', page: 8, steps: 10,
-    note: 'Nagebouwd vanuit de tekeningen op blz. 8–9. Wat achter andere delen zit, is beredeneerd.',
-  })
+  half('L')
+  half('R')
+  // Join the halves with three short black rods; the yellow piece slides onto one.
+  b.next().r('i-zwart', 'sterL', 'sterR').r('i-zwart', 'voetL', 'voetR')
+  const mid = p(H / 2, -H)
+  b.next().r('i-zwart', 'roodL', 'roodR').c('houder', 'k-geel', mid, { normal: X, dir: norm([0, 1, 1]) })
+  // A coconut: two grey stars pushed into each other, with a short rod to hold it.
+  for (const [n, y] of [['noot1', 1], ['noot2', -1]] as const) {
+    const out = norm([0, y, 1])
+    const at = add(mid, scale(out, H)), side = cross(X, out)
+    b.next()
+      .c(n + 'a', 'k-grijs', at, { normal: X, dir: notchTo(X, out) })
+      .c(n + 'b', 'k-grijs', at, { normal: side, dir: notchTo(side, scale(out, -1)) })
+      .r('i-zwart', 'houder', n + 'a')
+  }
+  return b.model({ id: '12418-kokospalm', name: 'Coconut Tree', code: '12418', page: 5, view: [0.3, 0.16, 0.94] })
 }
 
-export const MODELS_3D: Model3D[] = [iceCreamCone(), fish(), rocket()]
+// ---- our own designs, for the box of set 12418 ----
+// Simpler than the booklet's dinosaur and Ferris wheel (those are for 7+ and
+// need a hundred parts). Checked by validate() and against the box's contents.
+
+const OWN = { code: 'bouwbox', box: '12418' }
+const Z: Vec3 = [0, 0, 1]
+
+/** Dinosaur: from the side, long neck, spikes, standing on two cross rods. */
+function dinosaur(): Model3D {
+  const b = new Builder()
+  b.next().flat('heup', 'c-groen', p(0, 1), 225).r('groen', 'heup', 'rug').flat('rug', 'c-geel', p(1, 1), 0).r('groen', 'rug', 'schouder').flat('schouder', 'c-blauw', p(2, 1), 135)
+  b.next().r('groen', 'heup', 'buikA').flat('buikA', 'c-geel', p(0, 0), 270).r('groen', 'schouder', 'buikV').flat('buikV', 'c-geel', p(2, 0), 90)
+  b.next().r('blauw', 'buikA', 'buikV')
+  b.next().r('groen', 'buikA', 'voetA').flat('voetA', 'c-rood', p(0, -1), 0).r('groen', 'buikV', 'voetV').flat('voetV', 'c-rood', p(2, -1), 0)
+  // A rod through each foot, so it can stand.
+  const half = 0.437
+  b.next().r('wit', p(0, -1, -half), p(0, -1, half)).r('wit', p(2, -1, -half), p(2, -1, half))
+  b.next().r('wit', 'schouder', 'nek').flat('nek', 'c-groen', p(3, 2), 90)
+  b.next().r('groen', 'nek', 'kop').flat('kop', 'c-groen', p(3, 3), 270)
+  const jaw = (deg: number) => go(p(3, 3), deg, 0.73)
+  b.next().r('groen', 'kop', jaw(0)).r('groen', 'kop', jaw(315))
+  b.next().r('groen', 'kop', jaw(45)).on('oog', 'dop', go(p(3, 3), 45, 0.64), dir(45))
+  const t1 = go(p(0, 1), 225, 1), t2 = go(t1, 180, 1)
+  b.next().r('groen', 'heup', 't1').flat('t1', 'c-groen', t1, 45).r('groen', 't1', 't2').flat('t2', 'c-groen', t2, 0)
+  b.next().r('limoen', 't2', go(t2, 135, 2 ** 0.5 - DIMS.klein.tip))
+  // Spikes on the back.
+  const spike = (deg: number) => go(p(1, 1), deg, 1 - DIMS.klein.tip)
+  b.next().r('roze', 'rug', spike(45)).r('roze', 'rug', spike(90)).r('roze', 'rug', spike(135))
+  return b.model({ ...OWN, id: 'dino', name: 'Dinosaur', page: 1, view: [0.22, 0.16, 0.96] })
+}
+
+/** Hot air balloon: a ring of eight pieces, ropes and a basket. */
+function balloon(): Model3D {
+  const b = new Builder()
+  const w = 0.5, h = 0.5 + H
+  // Corners, clockwise from bottom left; slot 0 looks along the ring.
+  const at: Vec3[] = [p(-w, -h), p(-h, -w), p(-h, w), p(-w, h), p(w, h), p(h, w), p(h, -w), p(w, -h)]
+  const part = ['c-wit', 'c-groen', 'c-geel', 'c-groen', 'c-geel', 'c-groen', 'c-geel', 'c-wit']
+  const slot0 = [0, 315, 270, 225, 180, 135, 90, 0]
+  const put = (i: number) => b.flat('b' + i, part[i], at[i], part[i] === 'c-geel' ? slot0[i] : slot0[i])
+  b.next(); put(0).r('groen', 'b0', 'b7'); put(7)
+  b.next(); b.r('groen', 'b0', 'b1'); put(1); b.r('groen', 'b7', 'b6'); put(6)
+  b.next(); b.r('groen', 'b1', 'b2'); put(2); b.r('groen', 'b6', 'b5'); put(5)
+  b.next(); b.r('groen', 'b2', 'b3'); put(3); b.r('groen', 'b5', 'b4'); put(4)
+  b.next().r('groen', 'b3', 'b4')
+  const y1 = -h - R2, y2 = y1 - 1
+  b.next().r('wit', 'b0', 'm0').flat('m0', 'c-geel', p(-w, y1), 270).r('wit', 'b7', 'm1').flat('m1', 'c-geel', p(w, y1), 90)
+  b.next().r('groen', 'm0', 'm1')
+  b.next().r('groen', 'm0', 'o0').flat('o0', 'c-rood', p(-w, y2), 0).r('groen', 'm1', 'o1').flat('o1', 'c-rood', p(w, y2), 90)
+  b.next().r('groen', 'o0', 'o1')
+  return b.model({ ...OWN, id: 'luchtballon', name: 'Hot Air Balloon', page: 2 })
+}
+
+/** Camera: a square body, a pointed viewfinder, a button and a wheel as lens. */
+function camera(): Model3D {
+  const b = new Builder()
+  b.next().flat('hart', 'c-wit', p(0, 0), 0).r('wit', 'hart', 'lo').flat('lo', 'c-rood', p(-1, -1), 0).r('wit', 'hart', 'ro').flat('ro', 'c-rood', p(1, -1), 90)
+  b.next().r('blauw', 'lo', 'ro')
+  b.next().r('wit', 'hart', 'lb').flat('lb', 'c-groen', p(-1, 1), 270).r('blauw', 'lb', 'lo')
+  b.next().r('wit', 'hart', 'rb').flat('rb', 'c-geel', p(1, 1), 90).r('blauw', 'rb', 'ro')
+  b.next().r('groen', 'hart', 'mb').flat('mb', 'c-geel', p(0, 1), 180).r('groen', 'mb', 'lb').r('groen', 'mb', 'rb')
+  b.next().r('wit', 'lb', 'zoeker').flat('zoeker', 'c-rood', p(0, 2), 225).r('wit', 'rb', 'zoeker')
+  b.next().r('groen', 'rb', p(1, 1.73)).on('knop', 'dop', p(1, 1.64), UP)
+  // The lens turns on a rod through the middle.
+  b.next().r('wit', p(0, 0, -0.27), p(0, 0, 0.604)).on('achter', 'dop', p(0, 0, -0.24), Z)
+  b.next().on('bus', 'ring-blauw', p(0, 0, 0.137), Z).on('lens', 'wiel', p(0, 0, 0.275), Z).on('rand', 'band', p(0, 0, 0.275), Z)
+  b.next().on('voor', 'dop', p(0, 0, 0.515), Z)
+  return b.model({ ...OWN, id: 'camera', name: 'Camera', page: 3, view: [0.42, 0.22, 0.88] })
+}
+
+/** Ferris wheel: a big turning wheel with four gondolas between two stands. */
+function ferrisWheel(): Model3D {
+  const b = new Builder()
+  b.next().flat('naaf', 'c-wit', p(0, 0), 0).r('blauw', 'naaf', 'm0').r('blauw', 'naaf', 'm2')
+  b.next().r('blauw', 'naaf', 'm1').r('blauw', 'naaf', 'm3')
+  // Four quarters: a yellow piece on the spoke and two green ones beside it.
+  for (let i = 0; i < 4; i++) {
+    const a = i * 90, m = go(p(0, 0), a, 2)
+    const [c0, c1] = [go(m, a - 90, 1), go(m, a + 90, 1)]
+    b.next().flat('m' + i, 'c-geel', m, a + 90).r('groen', 'm' + i, `v${i}`).flat(`v${i}`, 'c-groen', c0, a + 90).r('groen', 'm' + i, `n${i}`).flat(`n${i}`, 'c-groen', c1, a + 135)
+  }
+  b.next().r('wit', 'n0', 'v1').r('wit', 'n1', 'v2').r('wit', 'n2', 'v3').r('wit', 'n3', 'v0')
+  // Gondolas hang on a rod through the rim, with a cap on both ends.
+  for (let i = 0; i < 4; i++) {
+    const m = go(p(0, 0), i * 90, 2), z = (d: number) => add(m, p(0, 0, d))
+    b.next().r('wit', z(-0.3), z(0.574)).on('achter' + i, 'dop', z(-0.24), Z)
+      .c('bak' + i, 'c-rood', z(0.205), { normal: Z, dir: dir(225) }).on('voor' + i, 'dop', z(0.445), Z)
+  }
+  // The axle, with rings that keep the wheel in the middle.
+  const half = H, end = 1.145
+  b.next().r('geel', p(0, 0, -end), p(0, 0, end))
+  for (const k of [-1, 1]) {
+    b.next().on('bus' + k, 'ring-grijs', p(0, 0, k * 0.235), Z)
+    for (let i = 0; i < 3; i++) b.on(`ring${i}${k}`, 'ring-blauw', p(0, 0, k * (0.405 + i * 0.072)), Z)
+  }
+  // Two stands, joined at the feet so that it cannot fall over.
+  for (const k of [-1, 1]) {
+    const z = k * half, n = (s: string) => s + k
+    b.next().c(n('top'), 'c-rood', p(0, 0, z), { normal: Z, dir: dir(225) }).r('geel', n('top'), n('kl')).c(n('kl'), 'c-geel', p(-2, -2, z), { normal: Z, dir: dir(270) }).r('geel', n('top'), n('kr')).c(n('kr'), 'c-geel', p(2, -2, z), { normal: Z, dir: dir(90) })
+    b.next().r('groen', n('kl'), n('vl')).c(n('vl'), 'c-rood', p(-2, -3, z), { normal: X }).r('groen', n('kr'), n('vr')).c(n('vr'), 'c-rood', p(2, -3, z), { normal: X })
+  }
+  b.next().r('wit', 'vl-1', 'vl1').r('wit', 'vr-1', 'vr1')
+  for (const k of [-1, 1]) {
+    b.next().on('buiten0' + k, 'ring-blauw', p(0, 0, k * 0.843), Z).on('buiten1' + k, 'ring-blauw', p(0, 0, k * 0.915), Z).on('asdop' + k, 'dop', p(0, 0, k * 1.087), Z)
+  }
+  return b.model({ ...OWN, id: 'reuzenrad', name: 'Ferris Wheel', page: 4, view: [0.5, 0.2, 0.84] })
+}
+
+/** Merry-go-round: a star that turns on a pole, with four seats. */
+function carousel(): Model3D {
+  const b = new Builder()
+  const at = (deg: number, r: number, y: number): Vec3 => [Math.cos((deg * Math.PI) / 180) * r, y, -Math.sin((deg * Math.PI) / 180) * r]
+  const lie = (deg: number) => ({ normal: UP, dir: norm(at(deg, 1, 0)) })
+  // Base: a star with four red pieces around it. Slots turn from +x towards −z.
+  b.next().c('midden', 'c-wit', p(0, 0), lie(0))
+  for (const i of [0, 2]) b.r('groen', 'midden', 'v' + i).c('v' + i, 'c-rood', at(i * 90, 1, 0), lie(i * 90 + 135))
+  b.next()
+  for (const i of [1, 3]) b.r('groen', 'midden', 'v' + i).c('v' + i, 'c-rood', at(i * 90, 1, 0), lie(i * 90 + 135))
+  b.next()
+  for (let i = 0; i < 4; i++) b.r('wit', 'v' + i, 'v' + ((i + 1) % 4))
+  const top = 1.95
+  b.next().r('geel', p(0, -0.09), p(0, 2.198)).c('klem', 'klem', p(0.13, top - 0.21), { normal: UP, dir: [1, 0, 0] })
+  b.next().c('dak', 'c-wit', p(0, top), lie(0)).on('dakdop', 'dop', p(0, 2.24), UP)
+  for (let i = 0; i < 4; i++) {
+    const out = norm(at(i * 90, 1, 0)), side = cross(UP, out)
+    b.next().r('wit', 'dak', 'arm' + i).c('arm' + i, 'c-rood', at(i * 90, R2, top), { normal: norm(cross(out, UP)), dir: scale(out, -1) })
+    b.r('wit', 'arm' + i, 'stoel' + i).c('stoel' + i, i % 2 ? 'c-geel' : 'c-groen', at(i * 90, R2, top - R2), { normal: out, dir: side })
+  }
+  return b.model({ ...OWN, id: 'draaimolen', name: 'Merry-Go-Round', page: 5, view: [0.4, 0.34, 0.85] })
+}
+
+export const MODELS_3D: Model3D[] = [iceCreamCone(), fish(), coconutTree(), dinosaur(), balloon(), camera(), ferrisWheel(), carousel()]
 
 export const model3dById = (id: string) => MODELS_3D.find((m) => m.id === id)
 
