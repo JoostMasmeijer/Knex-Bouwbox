@@ -32,7 +32,7 @@ export interface StoredFile {
 
 /** Picture of a finished model, cut from the booklet on this device. */
 export interface Thumb {
-  /** `${bookId}:${page}` */
+  /** `${bookId}:${page}`, and `:1` for the second model on a page. */
   id: string
   blob?: Blob
 }
@@ -44,6 +44,7 @@ export interface Progress {
   id: string
   bookId: string
   page: number
+  part?: number
   /** Model name as in the booklet (English), for lists outside the booklet. */
   name: string
   status: BuildStatus
@@ -75,8 +76,10 @@ db.version(3)
   })
   // Model photos are found better now: make them again.
   .upgrade((tx) => tx.table('thumbs').clear())
+// Photos without the English and French texts: make them again.
+db.version(4).stores({}).upgrade((tx) => tx.table('thumbs').clear())
 
-export const thumbId = (bookId: string, page: number) => `${bookId}:${page}`
+export const thumbId = (bookId: string, page: number, part = 0) => `${bookId}:${page}${part ? ':' + part : ''}`
 
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
@@ -114,8 +117,8 @@ export async function askPersistent(): Promise<boolean | undefined> {
   }
 }
 
-export async function setProgress(bookId: string, page: number, name: string, status: BuildStatus | undefined) {
-  const id = thumbId(bookId, page)
+export async function setProgress(bookId: string, page: number, name: string, status: BuildStatus | undefined, part = 0) {
+  const id = thumbId(bookId, page, part)
   if (!status) await db.progress.delete(id)
-  else await db.progress.put({ id, bookId, page, name, status, at: Date.now() })
+  else await db.progress.put({ id, bookId, page, part: part || undefined, name, status, at: Date.now() })
 }

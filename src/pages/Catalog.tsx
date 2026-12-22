@@ -1,9 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { CATALOG, CATEGORIES, searchCatalog, type Category, type CatalogItem } from '../data/catalog'
-import { addFromCatalog, addFromLink, catalogBookId } from '../lib/books'
+import { addFromCatalog, addFromFile, addFromLink, catalogBookId } from '../lib/books'
 import { db } from '../lib/db'
-import { go } from '../lib/route'
+import { go, href } from '../lib/route'
+import { getBoxes, setBoxes, useSetting } from '../lib/settings'
 
 export function Catalog() {
   const [q, setQ] = useState('')
@@ -12,6 +13,10 @@ export function Catalog() {
   const [msg, setMsg] = useState('')
   const mine = useLiveQuery(() => db.books.toArray(), [])
   const have = new Set((mine ?? []).map((b) => b.id))
+  const boxes = useSetting(getBoxes) ?? []
+  const fileRef = useRef<HTMLInputElement>(null)
+  const toggle = (code: string) => setBoxes(boxes.includes(code) ? boxes.filter((c) => c !== code) : [...boxes, code])
+  const own = (mine ?? []).filter((b) => !b.id.startsWith('cat-'))
   const list = searchCatalog(CATALOG, q, cat)
 
   const open = async (item: CatalogItem) => go({ name: 'book', id: await addFromCatalog(item) })
@@ -25,7 +30,9 @@ export function Catalog() {
 
   return (
     <>
-      <input className="search" type="search" placeholder="Naam of setnummer (5 cijfers)" aria-label="Zoek een boekje"
+      <h1 className="ask">Welke dozen hebben jullie?</h1>
+      <p className="mute">Zet een vinkje bij jullie dozen. Het beginscherm toont dan eerst wat je daarmee kunt bouwen.</p>
+      <input className="search" type="search" placeholder="Naam of nummer op de doos" aria-label="Zoek een doos"
         value={q} onChange={(e) => setQ(e.target.value)} inputMode="search" />
       <div className="chips">
         {CATEGORIES.map((c) => (
@@ -37,18 +44,24 @@ export function Catalog() {
           const owned = have.has(catalogBookId(it.code))
           return (
             <li key={it.code}>
-              <span className="code">{it.code}</span>
-              <span className="rname">{it.name}{it.mb && <small>{it.mb.toLocaleString('nl-NL')} MB</small>}</span>
+              <button className={'have' + (boxes.includes(it.code) ? ' on' : '')} role="checkbox" aria-checked={boxes.includes(it.code)}
+                aria-label={`${it.name} hebben wij`} onClick={() => toggle(it.code)}>{boxes.includes(it.code) ? '✓' : ''}</button>
+              <span className="rname">{it.name}<small>{it.code}{it.mb && !owned ? ` · ${it.mb.toLocaleString('nl-NL')} MB` : ''}</small></span>
               {it.broken ? (
                 <a className="btn sm" href="https://knex.parts/knex-instructions/" target="_blank" rel="noreferrer">Link werkt niet ↗</a>
               ) : (
-                <button className={'btn sm' + (owned ? '' : ' pri')} onClick={() => open(it)}>{owned ? '✓ Openen' : 'Openen'}</button>
+                <button className="btn sm" onClick={() => open(it)}>Boekje</button>
               )}
             </li>
           )
         })}
         {!list.length && <li className="mute">Niets gevonden. Kijk bij de sites hieronder.</li>}
       </ul>
+
+      {own.length > 0 && <>
+        <h2 className="section">Eigen boekjes</h2>
+        <ul className="rows">{own.map((b) => <li key={b.id}><span className="rname">{b.title}</span><a className="btn sm" href={href({ name: 'book', id: b.id })}>Boekje</a></li>)}</ul>
+      </>}
 
       <section className="box">
         <h2>Staat jullie boekje er niet bij?</h2>
@@ -64,7 +77,13 @@ export function Catalog() {
           <button className="btn">Toevoegen</button>
         </form>
         {msg && <p className="msg">{msg}</p>}
-        <p className="mute small">Lukt de link niet? Bewaar de PDF in Bestanden en kies hem bij Mijn boekjes → Eigen PDF.</p>
+        <button className="btn" onClick={() => fileRef.current?.click()}>PDF van dit apparaat kiezen</button>
+        <input ref={fileRef} type="file" accept="application/pdf,.pdf" hidden onChange={async (e) => {
+          const f = e.target.files?.[0]
+          if (!f) return
+          if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) { setMsg('Kies een PDF-bestand.'); return }
+          go({ name: 'book', id: await addFromFile(f) })
+        }} />
       </section>
     </>
   )

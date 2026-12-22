@@ -9,6 +9,8 @@ export interface KidTask {
   bookId: string
   /** First page of the model. */
   page: number
+  /** Two models on one page: 0 (or nothing) and 1. */
+  part?: number
   endPage: number
   name: string
   /** Where the child is: page and step on that page. */
@@ -27,7 +29,7 @@ export interface KidSession {
   current?: number
 }
 
-const KEYS = { mode: 'bouwbox.mode', kid: 'bouwbox.kid', kidList: 'bouwbox.kidlist', tablet: 'bouwbox.tablet' }
+const KEYS = { mode: 'bouwbox.mode', kid: 'bouwbox.kid', kidList: 'bouwbox.kidlist', tablet: 'bouwbox.tablet', boxes: 'bouwbox.dozen', ages: 'bouwbox.leeftijden', age: 'bouwbox.leeftijd' }
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 
@@ -47,9 +49,34 @@ export const setTablet = (on: boolean) => write(KEYS.tablet, on || undefined)
 export const getMode = (): ReaderMode => read<ReaderMode>(KEYS.mode) ?? 'stappen'
 export const setMode = (m: ReaderMode) => write(KEYS.mode, m)
 
-/** Same model? (book + first page) */
-export const sameModel = (a: { bookId: string; page: number }, b: { bookId: string; page: number }) =>
-  a.bookId === b.bookId && a.page === b.page
+/** Same model? */
+type Ref = { bookId: string; page: number; part?: number }
+export const sameModel = (a: Ref, b: Ref) => a.bookId === b.bookId && a.page === b.page && (a.part ?? 0) === (b.part ?? 0)
+
+/** Reads a stored value as a stable object, for useSetting. */
+function stable<T>(key: string, empty: T): () => T {
+  let last: { raw: string | null; value: T } = { raw: null, value: empty }
+  return () => {
+    const raw = localStorage.getItem(key)
+    if (raw !== last.raw) last = { raw, value: read<T>(key) ?? empty }
+    return last.value
+  }
+}
+/** Set numbers of the boxes at home; undefined = never chosen. */
+export const getBoxes = stable<string[] | undefined>(KEYS.boxes, undefined)
+export const setBoxes = (codes: string[]) => write(KEYS.boxes, codes)
+/** Ages a parent changed, per build id. */
+export const getAges = stable<Record<string, number>>(KEYS.ages, {})
+export const setAge = (id: string, age: number) => write(KEYS.ages, { ...getAges(), [id]: age })
+/** Building in 3D outside child mode: where you were, newest first. */
+export const getBusy = stable<{ id: string; step: number }[]>('bouwbox.bezig', [])
+export function setBusy(id: string, step: number | undefined) {
+  const rest = getBusy().filter((x) => x.id !== id)
+  write('bouwbox.bezig', step && step > 1 ? [{ id, step }, ...rest].slice(0, 6) : rest)
+}
+/** Age filter on the start screen (0 = all). */
+export const getAgeFilter = (): number => read<number>(KEYS.age) ?? 0
+export const setAgeFilter = (n: number) => write(KEYS.age, n || undefined)
 
 let lastKid: { raw: string | null; value: KidSession | undefined } = { raw: null, value: undefined }
 /** The running child mode, if any. Stable object until it changes (for useSetting). */
@@ -91,17 +118,12 @@ export function startKid(models: KidTask[]) {
   setKid({ models: clean, current: clean.length === 1 ? 0 : undefined })
 }
 
-let lastList: { raw: string | null; value: KidTask[] } = { raw: null, value: [] }
-/** The models a parent picked for the children, kept for next time. */
-export function getKidList(): KidTask[] {
-  const raw = localStorage.getItem(KEYS.kidList)
-  if (raw !== lastList.raw) lastList = { raw, value: read<KidTask[]>(KEYS.kidList) ?? [] }
-  return lastList.value
-}
+/** The models a parent picked for the child when there is no family account. */
+export const getKidList = stable<KidTask[]>(KEYS.kidList, [])
 export const setKidList = (l: KidTask[]) => write(KEYS.kidList, l.length ? l : undefined)
 export function toggleKidList(m: KidTask) {
   const l = getKidList()
-  setKidList(l.some((x) => sameModel(x, m)) ? l.filter((x) => !sameModel(x, m)) : [...l, m].slice(-8))
+  setKidList(l.some((x) => sameModel(x, m)) ? l.filter((x) => !sameModel(x, m)) : [...l, m].slice(-12))
 }
 
 /** Re-renders when a setting changes (also from another tab). */

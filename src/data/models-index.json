@@ -1,0 +1,158 @@
+{
+"12084": [
+  ["",1,20]
+],
+"12417": [
+  ["Moose/Snowboarder",4,4],
+  ["Tow Truck/Squirrel",5,5],
+  ["Butterfly/Weightlifter",6,6],
+  ["Submarine",7,7],
+  ["Hammerhead Shark",8,8],
+  ["Swing Ride",9,9],
+  ["Eggbeater",10,11],
+  ["Jet",12,13],
+  ["Dragster",14,16],
+  ["Dune Buggy",17,19],
+  ["Dump Truck",20,22]
+],
+"12418": [
+  ["Ice Cream Cone/Fish",4,4],
+  ["Coconut Tree",5,5],
+  ["Plane",6,6],
+  ["Skier",7,7],
+  ["Rocket Ship",8,9],
+  ["Tyrannosaurus",10,11],
+  ["Ferris Wheel",12,13],
+  ["Catamaran",14,16],
+  ["Excavator",17,19]
+],
+"12457": [
+  ["",1,37]
+],
+"12462": [
+  ["Moose/Snowboarder",4,4],
+  ["Tow Truck/Ice Cream",5,5],
+  ["Butterfly/Weightlifter",6,6],
+  ["Submarine",7,7],
+  ["Hammerhead Shark",8,8],
+  ["Swing Ride",9,9],
+  ["Eggbeater",10,11],
+  ["Stealth Jet",12,13],
+  ["Dragster",14,16],
+  ["Vintage Roadster",17,19],
+  ["Dump Truck",20,22]
+],
+"12575": [
+  ["Parrot",4,4],
+  ["Elephant",5,5],
+  ["Pick-Up Truck",6,6],
+  ["Helicopter",7,9],
+  ["Dinosaur",10,11],
+  ["Motorcycle",12,13],
+  ["Wheeled Cycle",14,16],
+  ["Hot Rod",17,21],
+  ["Ferris Wheel",22,25]
+],
+"13419": [
+  ["Fish",4,4],
+  ["Wind Surfer",5,5],
+  ["Hang Glider",6,6],
+  ["High Diver",7,7],
+  ["Jellyfish",8,8],
+  ["Anchor",9,9],
+  ["Inner Tube",10,11],
+  ["Swordfish",12,13],
+  ["Picnic Basket",14,15],
+  ["Turtle",16,19],
+  ["Sea Plane",20,21],
+  ["Fishing Boat",22,25],
+  ["Lifeguard Stand",26,27],
+  ["Hot Air Balloon",28,31],
+  ["Clamming Rake",32,33]
+],
+"13465": [
+  ["Hummingbird",6,6],
+  ["Praying Mantis",7,7],
+  ["Windmill",8,8],
+  ["Butterfly",9,9],
+  ["Golf Cart",10,11],
+  ["Sailboat",12,12],
+  ["Skyscraper",13,13],
+  ["Dinosaur",14,15],
+  ["Steamroller",16,19],
+  ["Bomber",20,28]
+],
+"15146": [
+  ["",1,28]
+],
+"16511": [
+  ["Robot",3,3],
+  ["Jet Fighter",4,4],
+  ["Gone Fishin'",5,5],
+  ["Go Kart",6,7],
+  ["Bus",8,9],
+  ["Dune Buggy",10,11],
+  ["Patrol Bot",12,13],
+  ["Swing Ride",14,15],
+  ["Dragon",16,17],
+  ["Catapult",18,19],
+  ["Moon Rover",20,23]
+],
+"17010": [
+  ["Tic-Tac-Toe",3,3],
+  ["Truck",4,4],
+  ["Trumpet",5,5],
+  ["Shuttle",6,6],
+  ["Owl",7,7],
+  ["Giraffe, Fence & Tree",8,9],
+  ["Monkey & Gym",10,11],
+  ["Motorcycle",12,13],
+  ["Dragster",14,15],
+  ["Swing Ride",16,19]
+],
+"17029": [
+  ["",1,2]
+],
+"17038": [
+  ["Roller Coaster",6,20]
+],
+"17435": [
+  ["Fishing Pole",4,4],
+  ["Whale",5,5],
+  ["Lobster",6,6],
+  ["Surfer",7,7],
+  ["Hammock",8,9],
+  ["Horse",10,11],
+  ["Picture Frame",12,13],
+  ["Treasure Chest",14,15],
+  ["Pick-Up Truck",16,17],
+  ["Four Wheeler",18,19],
+  ["Megaphone",20,22],
+  ["Camera",23,25],
+  ["Waverunner",26,29],
+  ["Muscle Car",30,33]
+],
+"27146": [
+  ["",1,31]
+],
+"34485": [
+  ["",1,20]
+],
+"85043": [
+  ["Apple",5,5],
+  ["Wrench",6,6],
+  ["Cow",7,7],
+  ["Scorpion",8,8],
+  ["Tri-Wheeler",9,9],
+  ["Cartwheeler",10,10],
+  ["Mudfish",11,12],
+  ["Scooter",13,14],
+  ["Fan",15,15],
+  ["Tractor",16,18],
+  ["Robot",19,20],
+  ["Drill",21,22],
+  ["Bus",23,26],
+  ["Ferris Wheel",27,30],
+  ["Combo Helicopter",31,35]
+]
+}

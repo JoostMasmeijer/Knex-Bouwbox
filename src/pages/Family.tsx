@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
+import { buildFor } from '../data/builds'
+import { toDutch } from '../data/names-nl'
 import {
   addKid, ANIMALS, cloudConfigured, countBuilds, disablePush, enablePush, listKidModels, listKids, pushState, removeKid,
-  recovering, resetPassword, setOnList, setPassword, signIn, signOut, signUp, testPush, useSession, type Kid, type ModelRef, type PushState,
+  recovering, resetPassword, setOnList, setPassword, signIn, signOut, signUp, testPush, useSession, type Kid, type KidModelRow, type ModelRef, type PushState,
 } from '../lib/cloud'
+import { familyFromCache, loadFamily, startForKid } from '../lib/family'
 import { setTablet } from '../lib/settings'
 
 // "Gezin": a parent logs in; children get a profile (name + animal) and their
@@ -13,7 +16,7 @@ export function FamilySection() {
   if (!cloudConfigured) return null
   return (
     <section aria-labelledby="gezin">
-      <h1 className="section" id="gezin">Gezin</h1>
+      <h1 className="section" id="gezin">Kinderen</h1>
       {session === undefined ? <p className="mute">Even kijken…</p> : session ? <Family email={session.user.email ?? ''} /> : <Login />}
     </section>
   )
@@ -82,11 +85,9 @@ function Family({ email }: { email: string }) {
 
   return (
     <>
-      <p className="mute">Ingelogd als <strong>{email}</strong> · <button className="linkbtn" onClick={() => signOut()}>Uitloggen</button></p>
       {error && <p className="msg bad">{error}</p>}
 
-      <h2 className="sub">Kinderen</h2>
-      {kids && !kids.length && <p className="mute">Nog geen kinderen. Voeg ze hieronder toe; je kiest daarna per kind modellen in een boekje (knop <b>Kind</b> bij Modellen).</p>}
+      {kids && !kids.length && <p className="mute">Nog geen kinderen. Voeg ze hieronder toe. Daarna tik je bij een model op hun dier om het klaar te zetten.</p>}
       <ul className="rows kids">
         {kids?.map((k) => (
           <li key={k.id}>
@@ -114,6 +115,8 @@ function Family({ email }: { email: string }) {
       <h2 className="sub">Kindertablet</h2>
       <p className="mute">Maak van dit apparaat de tablet van de kinderen. Hij opent dan met <b>Wie gaat er bouwen?</b> en toont alleen hun lijstjes. Eruit: het slotje 3 tellen vasthouden en een rekensom maken.</p>
       <button className="btn" disabled={!kids?.length} onClick={() => setTablet(true)}>Dit is de kindertablet</button>
+
+      <p className="mute small account">Ingelogd als {email} · <button className="linkbtn" onClick={() => signOut()}>Uitloggen</button></p>
     </>
   )
 }
@@ -145,40 +148,67 @@ function PushRow() {
   )
 }
 
-/** In the reader: put this model on a child's own list (shared with the children's tablet). */
-export function KidListToggles({ model, onKids }: { model: ModelRef; onKids?: (n: number) => void }) {
+/** On a model's page: one tap on a child puts it on their list (shared with the tablet). */
+export function KidToggles({ model, fallback }: { model: ModelRef; fallback: React.ReactNode }) {
   const session = useSession()
-  const [kids, setKids] = useState<Kid[]>()
-  const [on, setOn] = useState<Set<string>>(new Set())
+  const [kids, setKids] = useState<Kid[] | undefined>(() => familyFromCache()?.kids)
+  const mine = (rows: KidModelRow[]) => new Set(rows.filter((m) => m.book_id === model.bookId && m.page === model.page && (m.part ?? 0) === (model.part ?? 0)).map((m) => m.kid_id))
+  const [on, setOn] = useState<Set<string>>(() => mine(familyFromCache()?.rows ?? []))
   const [error, setError] = useState('')
   useEffect(() => {
     if (!session) return
-    Promise.all([listKids(), listKidModels()]).then(([k, models]) => {
-      setKids(k)
-      onKids?.(k.length)
-      setOn(new Set(models.filter((m) => m.book_id === model.bookId && m.page === model.page).map((m) => m.kid_id)))
-    }).catch((e) => setError((e as Error).message))
-  }, [session, model.bookId, model.page, onKids])
-  if (!session || !kids?.length) return null
+    loadFamily().then((f) => { setKids(f.kids); setOn(mine(f.rows)) }).catch(() => setError('Geen verbinding met jullie lijstjes. Probeer het zo nog eens.'))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, model.bookId, model.page, model.part])
+  if (session === null || (kids && !kids.length)) return <>{fallback}</>
   const toggle = async (k: Kid) => {
     const now = !on.has(k.id)
-    try {
-      await setOnList(k.id, model, now, Date.now() % 1e9)
-      const next = new Set(on)
-      if (now) next.add(k.id); else next.delete(k.id)
-      setOn(next)
-    } catch (e) { setError((e as Error).message) }
+    const set = (v: boolean) => setOn((s) => { const n = new Set(s); if (v) n.add(k.id); else n.delete(k.id); return n })
+    set(now); setError('')
+    try { await setOnList(k.id, model, now, Math.floor(Date.now() / 1000)); loadFamily().catch(() => {}) } catch (e) { set(!now); setError((e as Error).message) }
   }
   return (
-    <div className="kidlists">
-      <p className="mute small">Op het lijstje van:</p>
-      {kids.map((k) => (
-        <button key={k.id} className={'btn big' + (on.has(k.id) ? ' on' : '')} aria-pressed={on.has(k.id)} onClick={() => toggle(k)}>
-          <span aria-hidden="true">{k.animal}</span> {on.has(k.id) ? `✓ ${k.name}` : `+ ${k.name}`}
-        </button>
-      ))}
+    <>
+      <div className="whom">
+        {kids?.map((k) => (
+          <button key={k.id} className={'who-btn' + (on.has(k.id) ? ' on' : '')} aria-pressed={on.has(k.id)} onClick={() => toggle(k)}>
+            <span aria-hidden="true">{k.animal}</span>{k.name}<i aria-hidden="true">{on.has(k.id) ? '✓' : '+'}</i>
+          </button>
+        ))}
+      </div>
       {error && <p className="msg bad">{error}</p>}
-    </div>
+    </>
+  )
+}
+
+/** On the start screen: one row per child, with what is ready and a start button. */
+export function KidsRow() {
+  const session = useSession()
+  const [f, setF] = useState(familyFromCache)
+  const [busy, setBusy] = useState('')
+  const [note, setNote] = useState('')
+  useEffect(() => { if (session) loadFamily().then(setF).catch(() => {}) }, [session])
+  if (!f?.kids.length) return null
+  const start = async (k: Kid) => {
+    setBusy(k.id)
+    try { await startForKid(k) } catch { setNote('Geen verbinding. Probeer het zo nog eens.') } finally { setBusy('') }
+  }
+  return (
+    <section className="forkids" aria-label="Voor de kinderen">
+      {f.kids.map((k) => {
+        const list = f.rows.filter((r) => r.kid_id === k.id)
+        const todo = list.filter((r) => !r.done)
+        const names = todo.map((r) => buildFor({ bookId: r.book_id, page: r.page, part: r.part })?.dutch ?? toDutch(r.name)).join(', ')
+        return (
+          <button key={k.id} className="fk" disabled={!list.length || !!busy} onClick={() => start(k)}>
+            <span className="fk-animal" aria-hidden="true">{k.animal}</span>
+            <span className="fk-text"><strong>{k.name}</strong><small>{names || (list.length ? 'Alles gebouwd ⭐' : 'Nog niets klaargezet. Kies hieronder een model.')}</small></span>
+            {list.length > 0 && <span className="fk-go" aria-hidden="true">{busy === k.id ? '…' : '▶'}</span>}
+          </button>
+        )
+      })}
+      {note && <p className="msg bad">{note}</p>}
+    </section>
   )
 }
 

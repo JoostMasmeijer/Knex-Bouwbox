@@ -1,80 +1,53 @@
-import { useRef, useState } from 'react'
-import { PartIcon } from '../components/PartIcon'
-import { Knex3D, type Knex3DHandle } from '../components/Knex3D'
-import { model3dById, models3dFor } from '../data/models3d'
+import { useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import BuildStage from '../components/BuildStage'
+import { Steps } from '../components/Steps'
+import { BUILDS } from '../data/builds'
+import { model3dById } from '../data/models3d'
 import { toDutch } from '../data/names-nl'
-import { partsFor } from '../lib/knex3d'
+import { db, setProgress, thumbId } from '../lib/db'
 import { go } from '../lib/route'
+import { getBusy, setBusy } from '../lib/settings'
+import { useWakeLock } from '../lib/wakelock'
 
-// A model in 3D: turn it all the way round, zoom in, and build it step by step.
-// The last "step" (⭐) shows the finished model.
-
+/** Building a model in 3D, step by step; ends with the finished model to turn round. */
 export function Model3DPage({ id }: { id: string }) {
   const model = model3dById(id)
-  const [step, setStep] = useState(1)
-  const view = useRef<Knex3DHandle>(null)
-  const back = () => (history.length > 1 ? history.back() : go({ name: 'home' }))
+  const build = BUILDS.find((b) => b.m3d === id)
+  const [step, setStepState] = useState(() => Math.min(model?.steps ?? 1, getBusy().find((x) => x.id === build?.id)?.step ?? 1))
+  const setStep = (n: number) => { setStepState(n); if (build && model) setBusy(build.id, n > model.steps ? undefined : n) }
+  useWakeLock()
+  const status = useLiveQuery(() => (build ? db.progress.get(thumbId(build.bookId, build.page, build.part)) : undefined), [build?.id])?.status
+  const back = () => go(build ? { name: 'build', id: build.id } : { name: 'home' }, true)
 
-  if (!model) {
+  if (!model || !build) {
     return (
       <div className="reader-msg">
         <p>Dit model is er (nog) niet in 3D.</p>
-        <button className="btn pri" onClick={() => go({ name: 'home' })}>Naar mijn boekjes</button>
+        <button className="btn pri" onClick={() => go({ name: 'home' })}>Naar alle modellen</button>
       </div>
     )
   }
-
   const done = step > model.steps
-  // Other 3D models on the same booklet page (IJshoorntje and Vis).
-  const siblings = models3dFor(model.code, model.page).filter((m) => m.id !== model.id)
-  const parts = partsFor(model, done ? 0 : step)
-  const name = toDutch(model.name)
-
   return (
-    <div className="reader m3d">
+    <div className="reader">
       <header className="rbar">
         <button className="back" onClick={back} aria-label="Terug">←</button>
         <div className="rtitle">
-          <strong>{name} <span className="tag3d">3D</span></strong>
-          <small>Draai met je vinger · knijp om te zoomen</small>
+          <strong>{toDutch(model.name)}</strong>
+          <small>{done ? 'Klaar! Draai hem rond met je vinger' : 'Draaien met je vinger, zoomen met twee'}</small>
         </div>
-        <button className="btn sm" onClick={() => view.current?.reset()} aria-label="Weer recht zetten">⟲</button>
       </header>
-
-      <div className="m3d-stage">
-        <Knex3D ref={view} model={model} step={step} className="m3d-canvas" />
-        {model.note && <p className="m3d-note">{model.note}</p>}
-        {siblings.length > 0 && (
-          <div className="m3d-also">
-            {siblings.map((m) => (
-              <button key={m.id} className="btn sm" onClick={() => go({ name: 'model3d', id: m.id }, true)}>Ook hier: {toDutch(m.name)}</button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="m3d-parts" aria-label={done ? 'Alle onderdelen' : `Pak voor stap ${step}`}>
-          <span className="m3d-label">{done ? 'Alles samen' : 'Pak:'}</span>
-          {parts.map(({ part, count }) => (
-            <span key={part.id} className="m3d-part" title={part.name}>
-              <PartIcon part={part} />
-              <b>{count}×</b>
-              <small>{part.name}</small>
-            </span>
-          ))}
-      </div>
-
-      <footer className="rfoot m3d-foot">
-        <button className="btn big" onClick={() => setStep((s) => s - 1)} disabled={step <= 1} aria-label="Vorige stap">◀</button>
-        <div className="m3d-steps" role="group" aria-label="Stappen">
-          {Array.from({ length: model.steps + 1 }, (_, i) => i + 1).map((s) => (
-            <button key={s} aria-pressed={s === step} onClick={() => setStep(s)} aria-label={s > model.steps ? 'Klaar' : `Stap ${s}`}>
-              {s > model.steps ? '⭐' : s}
-            </button>
-          ))}
+      <BuildStage model={model} step={step} names className="grow" />
+      {done ? (
+        <div className="finish">
+          <button className={'btn big' + (status === 'gelukt' ? ' on' : ' pri')} aria-pressed={status === 'gelukt'}
+            onClick={() => setProgress(build.bookId, build.page, build.name, status === 'gelukt' ? undefined : 'gelukt', build.part)}>
+            {status === 'gelukt' ? '⭐ Gebouwd' : '⭐ Gelukt!'}
+          </button>
+          <button className="btn big" onClick={() => setStep(1)}>↺ Opnieuw</button>
         </div>
-        <button className="btn big pri" onClick={() => setStep((s) => s + 1)} disabled={done} aria-label="Volgende stap">▶</button>
-      </footer>
+      ) : <Steps at={step} total={model.steps} onGo={setStep} onEnd={() => setStep(model.steps + 1)} jump />}
     </div>
   )
 }

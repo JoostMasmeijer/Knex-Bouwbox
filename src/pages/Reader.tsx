@@ -2,16 +2,16 @@ import { models3dFor } from '../data/models3d'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useRef, useState } from 'react'
 import { FrameViewer, type FrameInfo, type FrameViewerHandle } from '../components/FrameViewer'
-import { ensureThumb, ModelThumb } from '../components/ModelThumb'
+import { ModelThumb } from '../components/ModelThumb'
+import { buildFor } from '../data/builds'
 import { toDutch } from '../data/names-nl'
 import { modelAt, type Model } from '../lib/contents'
 import { db, setProgress, thumbId, type Book, type BuildStatus } from '../lib/db'
 import type { PDFDocumentProxy } from '../lib/pdf'
 import { go } from '../lib/route'
-import { getKidList, getMode, sameModel, setMode, startKid, toggleKidList, useSetting, type KidTask } from '../lib/settings'
+import { getMode, setMode, useSetting } from '../lib/settings'
 import { useBookDoc } from '../lib/useBookDoc'
 import { useWakeLock } from '../lib/wakelock'
-import { KidListToggles } from './Family'
 
 export function Reader({ id, startPage }: { id: string; startPage?: number }) {
   const { book, phase, doc, retry, attach } = useBookDoc(id)
@@ -21,7 +21,7 @@ export function Reader({ id, startPage }: { id: string; startPage?: number }) {
     return (
       <div className="reader-msg">
         <h1>Dit boekje bestaat niet (meer)</h1>
-        <a className="btn pri big" href="#/">Naar mijn boekjes</a>
+        <a className="btn pri big" href="#/">Naar alle modellen</a>
       </div>
     )
   }
@@ -64,12 +64,9 @@ function ReaderView({ book, doc, startPage }: { book: Book; doc: PDFDocumentProx
   const awake = useWakeLock()
   const viewer = useRef<FrameViewerHandle>(null)
   const [info, setInfo] = useState<FrameInfo>()
-  const [sheet, setSheet] = useState<'models' | { kid: Model } | { status: Model } | null>(null)
-  const kidList = useSetting(getKidList)
-  const [familyKids, setFamilyKids] = useState(0)
+  const [sheet, setSheet] = useState<'models' | null>(null)
   const progress = useLiveQuery(() => db.progress.where('bookId').equals(book.id).toArray(), [book.id])
   const statusOf = (m: Model) => progress?.find((x) => x.id === thumbId(book.id, m.page))?.status
-  const onKidList = (m: Model) => kidList.some((x) => sameModel(x, { bookId: book.id, page: m.page }))
   const [start] = useState(() => ({ page: Math.min(n, Math.max(1, startPage ?? book.lastPage ?? 1)), frame: 0 }))
 
   const models = book.models ?? []
@@ -95,15 +92,7 @@ function ReaderView({ book, doc, startPage }: { book: Book; doc: PDFDocumentProx
         ? 'zo ziet het er nu uit'
         : info && info.frames > 1 ? `deel ${info.frame + 1} van ${info.frames}` : ''
 
-  const kidTask = (m: Model): KidTask => ({ bookId: book.id, page: m.page, endPage: m.endPage, name: m.name })
-  const startOne = (m: Model) => {
-    startKid([kidTask(m)])
-    go({ name: 'home' }, true)
-  }
-  const toggleList = (m: Model) => {
-    toggleKidList(kidTask(m))
-    ensureThumb(doc, book.id, m.page, m.endPage)
-  }
+  const buildId = (m: Model) => buildFor({ bookId: book.id, page: m.page })?.id ?? `${book.id}-${m.page}-0`
   const mark = (m: Model, st: BuildStatus | undefined) => setProgress(book.id, m.page, m.name, st)
 
   // At the last step of a model: ask how it went.
@@ -113,7 +102,7 @@ function ReaderView({ book, doc, startPage }: { book: Book; doc: PDFDocumentProx
   return (
     <div className="reader">
       <header className="rbar">
-        <button className="back" onClick={() => go({ name: 'home' })} aria-label="Terug naar mijn boekjes">←</button>
+        <button className="back" onClick={() => go(modelName && model ? { name: 'build', id: buildId(model) } : { name: 'home' })} aria-label="Terug">←</button>
         <div className="rtitle">
           <strong>{modelName ?? book.title}</strong>
           <small>{modelName ? book.title : book.code ? `Set ${book.code}` : ''}</small>
@@ -133,7 +122,7 @@ function ReaderView({ book, doc, startPage }: { book: Book; doc: PDFDocumentProx
         <div className="donebar" role="group" aria-label={`Klaar met ${toDutch(model.name)}?`}>
           <span>Klaar met {toDutch(model.name)}?</span>
           <button className={'btn sm' + (status === 'gelukt' ? ' on' : '')} aria-pressed={status === 'gelukt'} onClick={() => mark(model, status === 'gelukt' ? undefined : 'gelukt')}>⭐ Gelukt</button>
-          <button className={'btn sm' + (status === 'tekort' ? ' on' : '')} aria-pressed={status === 'tekort'} onClick={() => mark(model, status === 'tekort' ? undefined : 'tekort')}>🧩 Onderdelen tekort</button>
+          <button className={'btn sm' + (status === 'tekort' ? ' on' : '')} aria-pressed={status === 'tekort'} onClick={() => mark(model, status === 'tekort' ? undefined : 'tekort')}>🧩 Stukjes tekort</button>
         </div>
       )}
 
@@ -164,17 +153,7 @@ function ReaderView({ book, doc, startPage }: { book: Book; doc: PDFDocumentProx
                       <small>{toDutch(m.name) !== m.name ? `${m.name} · ` : ''}{m.ideasOnly ? 'alleen foto’s' : m.endPage > m.page ? `blz. ${m.page}–${m.endPage}` : `blz. ${m.page}`}</small>
                     </span>
                   </button>
-                  {!m.ideasOnly && (
-                    <div className="mbtns">
-                      <button className={'stat ' + (statusOf(m) ?? 'none')} onClick={() => setSheet({ status: m })}
-                        aria-label={`${toDutch(m.name)}: ${statusOf(m) === 'gelukt' ? 'gelukt' : statusOf(m) === 'tekort' ? 'onderdelen tekort' : 'nog niet gebouwd'}. Wijzigen`}>
-                        {statusOf(m) === 'gelukt' ? '⭐' : statusOf(m) === 'tekort' ? '🧩' : '○'}
-                      </button>
-                      <button className={'btn sm kidbtn' + (onKidList(m) ? ' on' : '')} onClick={() => setSheet({ kid: m })} aria-label={`${toDutch(m.name)} klaarzetten voor een kind`}>
-                        {onKidList(m) ? '✓ Kind' : 'Kind'}
-                      </button>
-                    </div>
-                  )}
+                  {!m.ideasOnly && <button className="btn sm" onClick={() => go({ name: 'build', id: buildId(m) })} aria-label={`Meer over ${toDutch(m.name)}`}>{statusOf(m) === 'gelukt' ? '⭐' : statusOf(m) === 'tekort' ? '🧩' : 'Info'}</button>}
                 </li>
               ))}
             </ul>
@@ -183,50 +162,6 @@ function ReaderView({ book, doc, startPage }: { book: Book; doc: PDFDocumentProx
         </div>
       )}
 
-      {sheet && typeof sheet === 'object' && 'kid' in sheet && (
-        <div className="sheet" onClick={(e) => { if (e.target === e.currentTarget) setSheet('models') }}>
-          <div className="panel" role="dialog" aria-modal="true" aria-label="Klaarzetten voor een kind">
-            <div className="phead">
-              <h2>{toDutch(sheet.kid.name)} voor je kind</h2>
-              <button className="x" onClick={() => setSheet('models')} aria-label="Sluiten">×</button>
-            </div>
-            <ModelThumb bookId={book.id} page={sheet.kid.page} endPage={sheet.kid.endPage} doc={doc} className="kidpreview" />
-            <ul className="steps-explain">
-              <li>Je kind ziet alleen wat jij klaarzet, stap voor stap, met grote knoppen.</li>
-              <li>Zet je meer modellen op de <strong>kinderlijst</strong>, dan kiest je kind zelf een plaatje. Start de lijst op het beginscherm.</li>
-              <li>Terug naar de gewone app: houd het <strong>slotje</strong> rechtsboven 3 tellen vast.</li>
-              <li>Tip voor iPad: zet <strong>Begeleide toegang</strong> aan (Instellingen → Toegankelijkheid), dan kan je kind de app niet uit.</li>
-            </ul>
-            <div className="actions col">
-              <KidListToggles model={{ bookId: book.id, bookCode: book.code, page: sheet.kid.page, endPage: sheet.kid.endPage, name: sheet.kid.name }} onKids={setFamilyKids} />
-              <button className="btn pri big" onClick={() => startOne(sheet.kid)}>Start nu met alleen dit model</button>
-              {!familyKids && (
-                <button className="btn big" aria-pressed={onKidList(sheet.kid)} onClick={() => toggleList(sheet.kid)}>
-                  {onKidList(sheet.kid) ? `✓ Op de kinderlijst (${kidList.length})` : `+ Op de kinderlijst${kidList.length ? ` (${kidList.length})` : ''}`}
-                </button>
-              )}
-              <button className="btn" onClick={() => setSheet('models')}>Terug naar modellen</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {sheet && typeof sheet === 'object' && 'status' in sheet && (
-        <div className="sheet" onClick={(e) => { if (e.target === e.currentTarget) setSheet('models') }}>
-          <div className="panel" role="dialog" aria-modal="true" aria-label="Hoe ging het bouwen?">
-            <div className="phead">
-              <h2>{toDutch(sheet.status.name)}</h2>
-              <button className="x" onClick={() => setSheet('models')} aria-label="Sluiten">×</button>
-            </div>
-            <div className="actions col">
-              {([['gelukt', '⭐ Gelukt!'], ['tekort', '🧩 Onderdelen tekort'], [undefined, '○ Nog niet gebouwd']] as const).map(([st, label]) => (
-                <button key={label} className={'btn big' + (statusOf(sheet.status) === st ? ' pri' : '')} onClick={() => { mark(sheet.status, st); setSheet('models') }}>{label}</button>
-              ))}
-            </div>
-            <p className="mute small">Zo weet je later welke modellen lukken met jullie onderdelen.</p>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

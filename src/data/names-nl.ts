@@ -4,7 +4,7 @@
 
 const NAMES: Record<string, string> = {
   'anchor': 'Anker', 'apple': 'Appel', 'bomber': 'Bommenwerper', 'bridge': 'Brug', 'bus': 'Bus',
-  'butterfly': 'Vlinder', 'butterfly/weightlifter': 'Vlinder / Gewichtheffer', 'camera': 'Camera',
+  'butterfly': 'Vlinder', 'butterfly/weightlifter': 'Vlinder / Gewichtheffer', 'camera': 'Fotocamera',
   'cartwheeler': 'Radslag-robot', 'catamaran': 'Catamaran', 'catapult': 'Katapult',
   'clamming rake': 'Schelpenhark', 'coconut tree': 'Kokospalm', 'combo helicopter': 'Combi-helikopter',
   'cow': 'Koe', 'dinosaur': 'Dinosaurus', 'dragon': 'Draak', 'dragster': 'Dragster', 'drill': 'Boor',
@@ -17,7 +17,7 @@ const NAMES: Record<string, string> = {
   'horse': 'Paard', 'hot air balloon': 'Luchtballon', 'hot rod': 'Hotrod', 'hummingbird': 'Kolibrie',
   'ice cream cone': 'IJshoorntje', 'ice cream cone/fish': 'IJshoorntje / Vis', 'inner tube': 'Zwemband', 'jellyfish': 'Kwal',
   'jet': 'Straaljager', 'jet fighter': 'Straaljager', 'lifeguard stand': 'Strandwachttoren',
-  'lobster': 'Kreeft', 'megaphone': 'Megafoon', 'monkey & gym': 'Aap en klimrek', 'moon rover': 'Maanwagen',
+  'lobster': 'Kreeft', 'megaphone': 'Megafoon', 'monkey & gym': 'Aap en klimrek', 'merry-go-round': 'Draaimolen', 'moon rover': 'Maanwagen',
   'moose/snowboarder': 'Eland / Snowboarder', 'motorcycle': 'Motor', 'mudfish': 'Modderkruiper',
   'muscle car': 'Sportauto', 'owl': 'Uil', 'parrot': 'Papegaai', 'patrol bot': 'Patrouillerobot',
   'picnic basket': 'Picknickmand', 'pick-up truck': 'Pick-up', 'picture frame': 'Fotolijstje',

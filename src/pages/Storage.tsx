@@ -39,8 +39,17 @@ export function Storage() {
   return (
     <>
       <Suspense fallback={null}><FamilySection /></Suspense>
-      <h1 className="section">Opslag-check</h1>
-      <p className="mute">Deze pagina laat zien wat dit apparaat de app geeft. Handig om te testen op iPhone en iPad.</p>
+      <details className="fold">
+        <summary>Hoe werkt de kindermodus?</summary>
+        <ul>
+          <li>Tik bij een model op het dier van je kind om het klaar te zetten. Je kind ziet alleen wat jij klaarzet.</li>
+          <li>Terug naar de gewone app: houd het <strong>slotje</strong> 3 tellen vast en maak de rekensom.</li>
+          <li>Wil je dat je kind niet uit de app kan? Samsung: <strong>Instellingen → Beveiliging en privacy → Meer beveiligingsinstellingen → Apps vastzetten</strong>. iPad: <strong>Instellingen → Toegankelijkheid → Begeleide toegang</strong>.</li>
+          <li>Valt het internet weg, dan bouwt je kind gewoon door. Sterren en seintjes worden later verstuurd.</li>
+        </ul>
+      </details>
+      <details className="fold">
+        <summary>Opslag en bewaarde boekjes ({mb(total)})</summary>
       {check && (
         <ul className="checks">
           <Row ok={check.installed} label="Op het beginscherm gezet"
@@ -58,7 +67,7 @@ export function Storage() {
         <button className="btn" onClick={async () => { await askPersistent(); refresh() }}>Vraag om blijvende opslag</button>
       )}
 
-      <h2 className="section">Bewaarde boekjes · {mb(total)}</h2>
+      <h2 className="sub">Bewaarde boekjes</h2>
       {!stored.length && <p className="mute">Nog geen boekjes op dit apparaat.</p>}
       <ul className="rows">
         {stored.map((b) => (
@@ -70,6 +79,7 @@ export function Storage() {
         ))}
       </ul>
       <p className="mute small">"PDF wissen" maakt ruimte vrij; de bladwijzer blijft en het boekje wordt opnieuw opgehaald als je het opent.</p>
+      </details>
       <p className="mute small">Versie {__APP_VERSION__}</p>
     </>
   )

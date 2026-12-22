@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 // Hash routes (#/boekje/abc) work on GitHub Pages without server set-up.
 export type Route =
   | { name: 'home' }
+  | { name: 'build'; id: string }
   | { name: 'catalog' }
   | { name: 'book'; id: string; page?: number }
   | { name: 'storage' }
@@ -15,16 +16,18 @@ export function parseRoute(hash: string): Route {
     return { name: 'book', id: parts[1], page: Number.isInteger(page) && page > 0 ? page : undefined }
   }
   if (parts[0] === '3d' && parts[1]) return { name: 'model3d', id: parts[1] }
-  if (parts[0] === 'zoeken') return { name: 'catalog' }
-  if (parts[0] === 'opslag') return { name: 'storage' }
+  if (parts[0] === 'maak' && parts[1]) return { name: 'build', id: parts[1] }
+  if (parts[0] === 'dozen' || parts[0] === 'zoeken') return { name: 'catalog' }
+  if (parts[0] === 'instellingen' || parts[0] === 'opslag') return { name: 'storage' }
   return { name: 'home' }
 }
 
 export function href(r: Route): string {
   switch (r.name) {
     case 'home': return '#/'
-    case 'catalog': return '#/zoeken'
-    case 'storage': return '#/opslag'
+    case 'catalog': return '#/dozen'
+    case 'storage': return '#/instellingen'
+    case 'build': return `#/maak/${encodeURIComponent(r.id)}`
     case 'model3d': return `#/3d/${encodeURIComponent(r.id)}`
     case 'book': return `#/boekje/${encodeURIComponent(r.id)}${r.page ? '/' + r.page : ''}`
   }

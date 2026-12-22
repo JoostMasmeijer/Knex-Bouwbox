@@ -1,149 +1,160 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useRef, useState } from 'react'
-import { Cover } from '../components/Cover'
-import { ModelThumb } from '../components/ModelThumb'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { ModelPicture } from '../components/ModelThumb'
+import { BUILDS, buildFor, buildsFromBooks, searchBuilds, THEMES, type Build, type Theme } from '../data/builds'
 import { toDutch } from '../data/names-nl'
-import { addFromFile } from '../lib/books'
-import { modelAt } from '../lib/contents'
-import { db, type Book } from '../lib/db'
-import { go, href } from '../lib/route'
-import { getKidList, setKidList, sameModel, startKid, useSetting } from '../lib/settings'
+import { db, thumbId, type Progress } from '../lib/db'
+import { href } from '../lib/route'
+import { getBusy, getAgeFilter, getAges, getBoxes, getKidList, setAgeFilter, setBoxes, startKid, useSetting } from '../lib/settings'
+import { boxName } from './BuildPage'
+
+// The start screen: search for what you want to make, not for a booklet.
+
+const KidsRow = lazy(() => import('./Family').then((m) => ({ default: m.KidsRow })))
+const STEP = 24
 
 export function Home() {
   const books = useLiveQuery(() => db.books.toArray())
-  const fileRef = useRef<HTMLInputElement>(null)
-  const [msg, setMsg] = useState('')
+  const progress = useLiveQuery(() => db.progress.toArray())
+  const boxes = useSetting(getBoxes)
+  const age = useSetting(getAgeFilter)
+  const ages = useSetting(getAges)
+  const [q, setQ] = useState('')
+  const [theme, setTheme] = useState<Theme | ''>('')
+  const [others, setOthers] = useState(false)
+  const [harder, setHarder] = useState(false)
+  const [limit, setLimit] = useState(STEP)
 
-  if (!books) return null
-  const sorted = [...books].sort((a, b) => (b.openedAt ?? b.addedAt) - (a.openedAt ?? a.addedAt))
-  const last = sorted.find((b) => b.openedAt)
+  // First visit after the update: the booklets already here tell which boxes there are.
+  useEffect(() => {
+    if (boxes || !books) return
+    const codes = books.filter((b) => b.id.startsWith('cat-') && b.openedAt).map((b) => b.code!)
+    if (codes.length) setBoxes([...new Set(codes)])
+  }, [boxes, books])
 
-  const onFile = async (f?: File) => {
-    if (!f) return
-    if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) { setMsg('Kies een PDF-bestand.'); return }
-    const id = await addFromFile(f)
-    go({ name: 'book', id })
-  }
+  const all = useMemo(() => [...BUILDS, ...buildsFromBooks(books ?? [])], [books])
+  if (!books || !progress) return null
 
+  const status = new Map(progress.map((p) => [p.id, p.status]))
+  const ageOf = (b: Build) => ages[b.id] ?? b.age
+  const found = searchBuilds(all, q).filter((b) => !theme || b.theme === theme)
+  const fits = (b: Build) => !age || harder || ageOf(b) <= age
+  const easyFirst = (l: Build[]) => (q ? l : [...l].sort((a, b) => ageOf(a) - ageOf(b)))
+  const mine = (b: Build) => !!boxes?.includes(b.box) || !b.bookId.startsWith('cat-') && b.code !== 'bouwbox'
+  const own = easyFirst(found.filter(mine))
+  const rest = easyFirst(found.filter((b) => !mine(b)))
+  const ownFit = own.filter(fits), restFit = rest.filter(fits)
+  const hidden = own.length + rest.length - ownFit.length - restFit.length
+  const showRest = !boxes?.length || others || !!q || !ownFit.length
+
+  const card = (b: Build) => <Card key={b.id} b={b} age={ageOf(b)} status={status.get(thumbId(b.bookId, b.page, b.part))} box={!mine(b)} />
   return (
     <>
-      {last && <ContinueCard book={last} />}
-      {books.length > 0 && <KidCard />}
-
-      {!books.length ? (
-        <div className="empty">
-          <h1>Nog geen boekjes</h1>
-          <p>Zoek het boekje van jullie set en open het. Daarna staat het hier, ook zonder internet.</p>
-          <a className="btn pri big" href="#/zoeken">Boekje zoeken</a>
-        </div>
-      ) : (
-        <>
-          <h2 className="section">Mijn boekjes</h2>
-          <div className="grid">
-            {sorted.map((b) => (
-              <a key={b.id} className="card" href={href({ name: 'book', id: b.id })}>
-                <Cover book={b} />
-                <div className="cbody">
-                  <h3>{b.title}</h3>
-                  <div className="meta">
-                    {b.code && <span className="code">{b.code}</span>}
-                    {b.fileId ? <span className="ok">✓ Offline</span> : <span className="mute">Nog ophalen</span>}
-                  </div>
-                </div>
-              </a>
-            ))}
-          </div>
-        </>
-      )}
-
-      <Built />
-
-      <div className="actions">
-        {books.length > 0 && <a className="btn" href="#/zoeken">+ Boekje zoeken</a>}
-        <button className="btn" onClick={() => fileRef.current?.click()}>+ Eigen PDF</button>
-        <input ref={fileRef} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => onFile(e.target.files?.[0])} />
+      <ForKids />
+      <Busy all={all} />
+      <h1 className="ask">Wat gaan we maken?</h1>
+      <input className="search" type="search" placeholder="Dino, vliegtuig, boot…" aria-label="Zoek wat je wilt maken"
+        value={q} onChange={(e) => { setQ(e.target.value); setLimit(STEP) }} enterKeyHint="search" />
+      <div className="themes" role="group" aria-label="Soort">
+        {THEMES.map((t) => (
+          <button key={t.id} className="theme" aria-pressed={theme === t.id} onClick={() => setTheme(theme === t.id ? '' : t.id)}>
+            <span aria-hidden="true">{t.emoji}</span>{t.label}
+          </button>
+        ))}
       </div>
-      {msg && <p className="msg">{msg}</p>}
+      <label className="agepick">Voor een kind van
+        <select value={age} onChange={(e) => { setAgeFilter(Number(e.target.value)); setHarder(false) }}>
+          <option value={0}>elke leeftijd</option>
+          {[4, 5, 6, 7, 8, 9].map((n) => <option key={n} value={n}>{n} jaar{n === 9 ? ' of ouder' : ''}</option>)}
+        </select>
+      </label>
+
+      {boxes?.length ? (
+        <h2 className="section">Met jullie {boxes.length > 1 ? 'dozen' : 'doos'} <small>{boxes.map((c) => boxName(c) ?? c).join(', ')} · <a href="#/dozen">wijzigen</a></small></h2>
+      ) : (
+        <p className="tip"><strong>Welke K'NEX-doos hebben jullie?</strong> Kies hem bij <a href="#/dozen">Dozen</a>. Dan zie je hier eerst wat je ermee kunt bouwen.</p>
+      )}
+      {ownFit.length > 0 && <div className="cards">{ownFit.map(card)}</div>}
+      {!!boxes?.length && !ownFit.length && <p className="mute">Niets gevonden bij jullie eigen doos.</p>}
+
+      {showRest ? restFit.length > 0 && (
+        <>
+          {!!boxes?.length && <h2 className="section">Uit andere dozen <small>hier heb je andere stukjes voor nodig</small></h2>}
+          <div className="cards">{restFit.slice(0, limit).map(card)}</div>
+          {restFit.length > limit && <button className="btn big wide" onClick={() => setLimit(limit + 48)}>Nog {restFit.length - limit} laten zien</button>}
+        </>
+      ) : restFit.length > 0 && (
+        <button className="btn big wide more" onClick={() => setOthers(true)}>Ook {restFit.length} modellen uit andere dozen</button>
+      )}
+      {!found.length && <p className="tip">Niets gevonden voor “{q}”. Probeer een ander woord, of zet jullie eigen boekje erbij via <a href="#/dozen">Dozen</a>.</p>}
+      {hidden > 0 && <button className="btn wide more" onClick={() => setHarder(true)}>Nog {hidden} moeilijkere, om samen te bouwen</button>}
+
+      <Built list={progress} />
     </>
   )
 }
 
-function ContinueCard({ book }: { book: Book }) {
-  const model = book.models ? modelAt(book.models, book.lastPage) : undefined
+function Card({ b, age, status, box }: { b: Build; age: number; status?: string; box: boolean }) {
   return (
-    <a className="continue" href={href({ name: 'book', id: book.id })}>
-      <Cover book={book} />
-      <div>
-        <div className="kicker">Verder bouwen</div>
-        <h2>{model && !model.ideasOnly ? toDutch(model.name) : book.title}</h2>
-        <div className="meta">
-          {model && !model.ideasOnly ? `${book.title} · ` : ''}bladzijde {book.lastPage}
-          {book.pageCount ? ` van ${book.pageCount}` : ''}
-        </div>
-      </div>
-      <span className="go" aria-hidden="true">▶</span>
+    <a className="mcard" href={href({ name: 'build', id: b.id })}>
+      <ModelPicture model={b} className="mc-pic" />
+      {status === 'gelukt' && <span className="mc-star" role="img" aria-label="Gebouwd">⭐</span>}
+      <h3>{b.dutch}</h3>
+      <p><span className="age">{age}+</span>{b.m3d && <span className="tag3d">3D</span>}{status === 'tekort' && <span>🧩 tekort</span>}{box && <small>{boxName(b.box) ?? 'eigen boekje'}</small>}</p>
     </a>
   )
 }
 
-/** The models a parent picked for the children, and the button that starts child mode. */
-function KidCard() {
-  const list = useSetting(getKidList)
-  if (!list.length) {
-    return (
-      <div className="kidcard empty-tip">
-        <span className="kc-icon" aria-hidden="true">🧒</span>
-        <p><strong>Kindermodus</strong>: open een boekje, tik op <strong>Modellen</strong> en kies <strong>Voor kind</strong>. Je kind ziet dan alleen wat jij klaarzet.</p>
-      </div>
-    )
-  }
+/** The last model you were building: go on where you stopped. */
+function Busy({ all }: { all: Build[] }) {
+  const last = useSetting(getBusy)[0]
+  const b = last && all.find((x) => x.id === last.id)
+  if (!b?.m3d) return null
   return (
-    <section className="kidcard" aria-label="Voor de kinderen">
-      <div className="kc-head">
-        <h2>Voor de kinderen</h2>
-        <button className="btn sm ghost" onClick={() => setKidList([])}>Leegmaken</button>
-      </div>
-      <ul className="kc-list">
-        {list.map((m) => (
-          <li key={m.bookId + ':' + m.page}>
-            <ModelThumb bookId={m.bookId} page={m.page} endPage={m.endPage} className="kc-thumb" />
-            <span>{toDutch(m.name)}</span>
-            <button className="kc-x" onClick={() => setKidList(list.filter((x) => !sameModel(x, m)))} aria-label={`${toDutch(m.name)} van de lijst halen`}>×</button>
-          </li>
-        ))}
-      </ul>
-      <button className="btn pri big wide" onClick={() => startKid(list)}>▶ Start kindermodus{list.length > 1 ? ` (${list.length} modellen)` : ''}</button>
+    <a className="fk busy" href={href({ name: 'model3d', id: b.m3d })}>
+      <ModelPicture model={b} className="fk-pic" />
+      <span className="fk-text"><strong>Verder met {b.dutch}</strong><small>Je was bij stap {last.step}</small></span>
+      <span className="fk-go" aria-hidden="true">▶</span>
+    </a>
+  )
+}
+
+/** One row per child: what is ready, and go. */
+function ForKids() {
+  const list = useSetting(getKidList)
+  if (localStorage.getItem('bouwbox.auth')) return <Suspense fallback={null}><KidsRow /></Suspense>
+  if (!list.length) return null
+  return (
+    <section className="forkids" aria-label="Voor de kinderen">
+      <button className="fk" onClick={() => startKid(list)}>
+        <span className="fk-animal" aria-hidden="true">🧒</span>
+        <span className="fk-text"><strong>Mijn kind</strong><small>{list.map((m) => buildFor(m)?.dutch ?? toDutch(m.name)).join(', ')}</small></span>
+        <span className="fk-go" aria-hidden="true">▶</span>
+      </button>
     </section>
   )
 }
 
-/** Models built so far (marked in the reader, or finished in child mode). */
-function Built() {
-  const all = useLiveQuery(() => db.progress.orderBy('at').reverse().toArray())
-  if (!all?.length) return null
-  const done = all.filter((p) => p.status === 'gelukt')
-  const short = all.filter((p) => p.status === 'tekort')
+function Built({ list }: { list: Progress[] }) {
+  const done = list.filter((p) => p.status === 'gelukt').sort((a, b) => b.at - a.at)
+  if (!done.length) return null
   return (
     <>
-      {done.length > 0 && (
-        <>
-          <h2 className="section">Gebouwd <span className="count">⭐ {done.length}</span></h2>
-          <ul className="shelf">
-            {done.map((p) => (
-              <li key={p.id}>
-                <a href={href({ name: 'book', id: p.bookId, page: p.page })}>
-                  <ModelThumb bookId={p.bookId} page={p.page} className="shelf-thumb" />
-                  <span>{toDutch(p.name)}</span>
-                  <small>{new Date(p.at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}</small>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {short.length > 0 && (
-        <p className="mute small">🧩 Onderdelen tekort bij: {short.map((p) => toDutch(p.name)).join(', ')}</p>
-      )}
+      <h2 className="section">Gebouwd <small>⭐ {done.length}</small></h2>
+      <ul className="shelf">
+        {done.map((p) => {
+          const b = buildFor(p)
+          return (
+            <li key={p.id}>
+              <a href={b ? href({ name: 'build', id: b.id }) : href({ name: 'book', id: p.bookId, page: p.page })}>
+                <ModelPicture model={p} className="shelf-thumb" />
+                <span>{b?.dutch ?? toDutch(p.name)}</span>
+                <small>{new Date(p.at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}</small>
+              </a>
+            </li>
+          )
+        })}
+      </ul>
     </>
   )
 }

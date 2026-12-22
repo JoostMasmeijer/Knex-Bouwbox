@@ -1,8 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { db, thumbId } from '../lib/db'
-import { pagePanels, renderCrop, type PDFDocumentProxy } from '../lib/pdf'
-import { Logo } from './Logo'
+import { pagePanels, renderPhoto, type PDFDocumentProxy } from '../lib/pdf'
+import { buildFor, picture3d } from '../data/builds'
 
 // One picture at a time, so a long model list does not freeze a phone.
 let queue: Promise<unknown> = Promise.resolve()
@@ -24,7 +24,7 @@ export function ensureThumb(doc: PDFDocumentProxy, bookId: string, page: number,
     const pg = await doc.getPage(at)
     const v = pg.getViewport({ scale: 1 })
     const box = photo?.box ?? { x: 0, y: 0, w: v.width, h: v.height }
-    const blob = await renderCrop(doc, at, box, 640)
+    const blob = await renderPhoto(doc, at, box, 640)
     await db.thumbs.put({ id, blob })
   }).catch(() => {})
   queue = job
@@ -44,5 +44,14 @@ export function ModelThumb({ bookId, page, endPage, doc, className = 'mthumb', f
     setUrl(u)
     return () => URL.revokeObjectURL(u)
   }, [thumb?.blob])
-  return <div className={className}>{url ? <img src={url} alt="" draggable={false} /> : thumb === undefined ? null : (fallback ?? <Logo size={40} />)}</div>
+  return <div className={className}>{url ? <img src={url} alt="" draggable={false} /> : thumb === undefined ? null : (fallback ?? <span className="emoji-pic" aria-hidden="true">{buildFor({ bookId, page })?.emoji ?? '🧩'}</span>)}</div>
+}
+
+/** Picture of a model: from our own 3D version when there is one, else the photo in the booklet. */
+export function ModelPicture({ model, doc, className = 'mthumb', fallback }: {
+  model: { bookId: string; page: number; endPage?: number; part?: number }; doc?: PDFDocumentProxy; className?: string; fallback?: React.ReactNode
+}) {
+  const b = buildFor(model)
+  if (b?.m3d) return <div className={className + ' pic3d'}><img src={picture3d(b.m3d)} alt="" draggable={false} loading="lazy" /></div>
+  return <ModelThumb bookId={model.bookId} page={model.page} endPage={model.endPage} doc={doc} className={className} fallback={fallback} />
 }

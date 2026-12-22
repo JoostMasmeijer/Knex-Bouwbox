@@ -1,13 +1,16 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { FrameViewer, type FrameInfo, type FrameViewerHandle } from '../components/FrameViewer'
-import { ensureThumb, ModelThumb } from '../components/ModelThumb'
-import { models3dFor } from '../data/models3d'
+import { ensureThumb, ModelPicture } from '../components/ModelThumb'
+import { Steps } from '../components/Steps'
+import { buildFor } from '../data/builds'
+import { model3dById } from '../data/models3d'
 import { toDutch } from '../data/names-nl'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, setProgress, thumbId } from '../lib/db'
 import { go } from '../lib/route'
-import { listKids, reportBuild, useSession, type Kid } from '../lib/cloud'
-import { startForKid } from '../lib/family'
+import { useSession, type Kid } from '../lib/cloud'
+import { familyFromCache, loadFamily, reportBuild, startForKid } from '../lib/family'
+import type { Model3D } from '../lib/knex3d'
 import { getKid, getTablet, setKid, setTablet, updateKidModel, type KidSession, type KidTask } from '../lib/settings'
 import { useBookDoc } from '../lib/useBookDoc'
 import { useWakeLock } from '../lib/wakelock'
@@ -17,7 +20,9 @@ import { useWakeLock } from '../lib/wakelock'
 // A parent leaves by holding the lock for 3 seconds.
 
 // three.js is large: load the 3D view only for a model that has one.
-const Stage3D = lazy(() => import('../components/Knex3D'))
+const BuildStage = lazy(() => import('../components/BuildStage'))
+const Spinner = () => <div className="kid-center"><div className="kid-spinner" aria-label="Even wachten" /></div>
+const nameOf = (t: KidTask) => buildFor(t)?.dutch ?? toDutch(t.name)
 
 // The six K'NEX-like colours; a house style can change them (--k1 … --k6).
 const COLORS = [1, 2, 3, 4, 5, 6].map((i) => `var(--k${i})`)
@@ -29,15 +34,6 @@ const TilesIcon = () => (
     <rect x="22" y="3" width="15" height="15" rx="4" style={{ fill: COLORS[1] }} />
     <rect x="3" y="22" width="15" height="15" rx="4" style={{ fill: COLORS[3] }} />
     <rect x="22" y="22" width="15" height="15" rx="4" style={{ fill: COLORS[5] }} />
-  </svg>
-)
-
-/** A turning cube: "look in 3D". */
-const CubeIcon = () => (
-  <svg viewBox="0 0 40 40" aria-hidden="true" className="cube-icon">
-    <path d="M20 4 35 12 20 20 5 12Z" fill="var(--k2)" />
-    <path d="M5 12 20 20v16L5 28Z" fill="var(--k1)" />
-    <path d="M35 12 20 20v16l15-8Z" fill="var(--k3)" />
   </svg>
 )
 
@@ -67,19 +63,16 @@ export function KidMode({ session }: { session: KidSession }) {
               <h2>Voor ouders</h2>
               <button className="x" onClick={() => setParent(false)} aria-label="Sluiten">×</button>
             </div>
-            <p>{session.kid ? `${session.kid.animal} ${session.kid.name} · ` : ''}{task ? toDutch(task.name) : `${session.models.length} modellen klaargezet`}</p>
+            <p>{session.kid ? `${session.kid.animal} ${session.kid.name} · ` : ''}{task ? nameOf(task) : `${session.models.length} modellen klaargezet`}</p>
             <div className="actions col">
-              {many && task && <button className="btn big" onClick={() => { setParent(false); toChooser() }}>Naar de keuzeplaatjes</button>}
               {session.kid && <button className="btn big" onClick={() => setKid(undefined)}>Ander kind</button>}
               {tablet ? (
                 <button className="btn big" onClick={() => { setKid(undefined); setTablet(false); go({ name: 'home' }) }}>Kindertablet uitzetten</button>
               ) : <>
               <button className="btn pri big" onClick={() => {
                 setKid(undefined)
-                const m = task ?? session.models[0]
-                go(m ? { name: 'book', id: m.bookId, page: m.page } : { name: 'home' })
-              }}>Andere modellen kiezen</button>
-              <button className="btn big" onClick={() => { setKid(undefined); go({ name: 'home' }) }}>Kindermodus stoppen</button>
+                go({ name: 'home' })
+              }}>Terug naar de gewone app</button>
               </>}
               <button className="btn" onClick={() => setParent(false)}>Verder bouwen</button>
             </div>
@@ -94,9 +87,11 @@ export function KidMode({ session }: { session: KidSession }) {
 function KidChooser({ session, lock }: { session: KidSession; lock: React.ReactNode }) {
   const done = session.models.filter((m) => m.done).length
   // On a new tablet the photos are not there yet: fetch each booklet once and make them.
-  const ids = session.models.map((m) => thumbId(m.bookId, m.page))
+  // Models with a 3D version bring their own picture.
+  const photos = session.models.filter((m) => !buildFor(m)?.m3d)
+  const ids = photos.map((m) => thumbId(m.bookId, m.page))
   const have = useLiveQuery(() => db.thumbs.bulkGet(ids), [ids.join('|')])
-  const missing = have ? [...new Set(session.models.filter((_, i) => !have[i]).map((m) => m.bookId))] : []
+  const missing = have ? [...new Set(photos.filter((_, i) => !have[i]).map((m) => m.bookId))] : []
   const [trouble, setTrouble] = useState<Record<string, string>>({})
   return (
     <div className="kid-screen kid-choose">
@@ -105,21 +100,21 @@ function KidChooser({ session, lock }: { session: KidSession; lock: React.ReactN
         {lock}
       </header>
       {missing.map((id) => (
-        <PhotoMaker key={id} bookId={id} models={session.models.filter((m) => m.bookId === id)}
+        <PhotoMaker key={id} bookId={id} models={photos.filter((m) => m.bookId === id)}
           onTrouble={(msg) => setTrouble((t) => (t[id] === msg ? t : { ...t, [id]: msg }))} />
       ))}
       <div className={'kid-tiles n' + Math.min(session.models.length, 6)}>
         {session.models.map((m, i) => (
-          <button key={m.bookId + ':' + m.page} className={'kid-tile' + (m.done ? ' done' : '')}
+          <button key={[m.bookId, m.page, m.part ?? 0].join(':')} className={'kid-tile' + (m.done ? ' done' : '')}
             style={{ ['--c' as string]: COLORS[i % COLORS.length] }}
-            onClick={() => setKid({ ...session, current: i })} aria-label={toDutch(m.name) + (m.done ? ', klaar' : '')}>
-            <ModelThumb bookId={m.bookId} page={m.page} endPage={m.endPage} className="kid-tile-img"
+            onClick={() => setKid({ ...session, current: i })} aria-label={nameOf(m) + (m.done ? ', klaar' : '')}>
+            <ModelPicture model={m} className="kid-tile-img"
               fallback={trouble[m.bookId]
                 ? <span className="kid-tile-wait"><span aria-hidden="true">📶</span><small>{trouble[m.bookId]}</small></span>
                 : <span className="kid-spinner small" aria-label="Even laden" />} />
-            <span className="kid-tile-name">{toDutch(m.name)}</span>
+            <span className="kid-tile-name">{nameOf(m)}</span>
             {m.done && <span className="kid-tile-star" aria-hidden="true">⭐</span>}
-            {!m.done && m.pos && <span className="kid-tile-busy" aria-hidden="true">🔧</span>}
+            {!m.done && (m.pos || (m.step3d ?? 1) > 1) && <span className="kid-tile-busy" aria-hidden="true">🔧</span>}
           </button>
         ))}
       </div>
@@ -147,52 +142,99 @@ function PhotoMaker({ bookId, models, onTrouble }: { bookId: string; models: Kid
   return null
 }
 
-function KidBuild({ index, task, kid, lock, onHome }: { index: number; task: KidTask; kid?: KidSession['kid']; lock: React.ReactNode; onHome?: () => void }) {
+interface BuildProps { index: number; task: KidTask; kid?: KidSession['kid']; lock: React.ReactNode; onHome?: () => void }
+
+function KidBuild(p: BuildProps) {
+  const m3d = model3dById(buildFor(p.task)?.m3d ?? '')
+  return m3d ? <KidBuild3D {...p} model={m3d} /> : <KidBuildBook {...p} />
+}
+
+/** Finished: remember it here, and tell the family (a seintje on the parent's phone). */
+function finishTask(index: number, task: KidTask, kid: KidSession['kid']) {
+  updateKidModel(index, { done: true, pos: undefined, step3d: undefined })
+  setProgress(task.bookId, task.page, task.name, 'gelukt', task.part)
+  if (kid && !task.done) reportBuild({ kid: { id: kid.id, name: kid.name }, bookId: task.bookId, page: task.page, part: task.part ?? 0, name: task.name, dutch: nameOf(task), status: 'gelukt' })
+}
+
+/** Building in 3D. Needs no booklet, so it always works without internet. */
+function KidBuild3D({ index, task, kid, lock, onHome, model }: BuildProps & { model: Model3D }) {
+  const [step, setStepState] = useState(() => Math.min(task.step3d ?? 1, model.steps))
+  const [screen, setScreen] = useState<'start' | 'build' | 'done'>(task.done ? 'done' : step > 1 ? 'build' : 'start')
+  const setStep = (n: number) => { setStepState(n); updateKidModel(index, { step3d: n }) }
+  const picture = (cls: string) => <ModelPicture model={task} className={cls} />
+  const finish = () => { finishTask(index, task, kid); setScreen('done') }
+  const restart = () => { updateKidModel(index, { done: false, step3d: undefined }); setStepState(1); setScreen('start') }
+  return (
+    <div className={'kid-screen kid-' + screen}>
+      <header className="kid-top">
+        {screen === 'build'
+          ? <button className="kid-mini" onClick={() => setScreen('start')} aria-label="Zo wordt het">{picture('kid-mini-img')}</button>
+          : onHome && screen === 'start' ? <HomeButton onHome={onHome} small /> : <span />}
+        {lock}
+      </header>
+      {screen === 'start' && (
+        <div className="kid-center">
+          {picture('kid-hero')}
+          <h1 className="kid-name">{nameOf(task)}</h1>
+          <button className="kid-go" onClick={() => setScreen('build')} aria-label="Begin met bouwen">▶</button>
+        </div>
+      )}
+      {screen === 'build' && <>
+        <div className="kid-stage"><Suspense fallback={<Spinner />}><BuildStage model={model} step={step} className="grow" /></Suspense></div>
+        <Steps at={step} total={model.steps} onGo={setStep} onEnd={finish} />
+      </>}
+      {screen === 'done' && (
+        <Done name={nameOf(task)} onAgain={restart} onHome={onHome}>
+          <Suspense fallback={picture('kid-hero')}><BuildStage model={model} step={model.steps + 1} className="kid-hero" /></Suspense>
+        </Done>
+      )}
+    </div>
+  )
+}
+
+const HomeButton = ({ onHome, small }: { onHome: () => void; small?: boolean }) =>
+  <button className={'kid-home' + (small ? ' small' : '')} onClick={onHome} aria-label="Iets anders kiezen"><TilesIcon /></button>
+
+function Done({ name, children, onAgain, onHome }: { name: string; children: React.ReactNode; onAgain: () => void; onHome?: () => void }) {
+  return (
+    <div className="kid-center kid-done">
+      <div className="confetti" aria-hidden="true">{Array.from({ length: 24 }, (_, i) => (
+        <i key={i} style={{ left: `${(i * 37) % 100}%`, background: COLORS[i % COLORS.length], animationDelay: `${(i % 8) * 0.15}s` }} />
+      ))}</div>
+      <div className="kid-stars" aria-hidden="true">⭐⭐⭐</div>
+      {children}
+      <h1 className="kid-name" aria-label={`${name} is klaar`}>Klaar!</h1>
+      <div className="kid-row">
+        <button className="kid-again" onClick={onAgain} aria-label="Nog een keer">↺</button>
+        {onHome && <HomeButton onHome={onHome} />}
+      </div>
+    </div>
+  )
+}
+
+/** Building from the booklet, one step at a time. */
+function KidBuildBook({ index, task, kid, lock, onHome }: BuildProps) {
   const { book, phase, doc } = useBookDoc(task.bookId)
   const [screen, setScreen] = useState<'start' | 'build' | 'done'>(task.done ? 'done' : task.pos ? 'build' : 'start')
   const viewer = useRef<FrameViewerHandle>(null)
   const [info, setInfo] = useState<FrameInfo>()
   // Where to start: read once, so saving the position does not move the viewer.
   const [start, setStart] = useState(() => getKid()?.models[index]?.pos ?? { page: task.page, frame: 0 })
-  // A model rebuilt in 3D: the child builds in 3D (turn it, zoom in); the booklet is one tap away.
-  const m3ds = book ? models3dFor(book.code, task.page, task.endPage) : []
-  const m3d = m3ds[0]
-  // A page can hold two models (IJshoorntje and Vis): their steps follow each other.
-  const seq = m3ds.flatMap((m) => Array.from({ length: m.steps }, (_, i) => ({ m, s: i + 1 })))
-  const [view, setView] = useState<'3d' | 'boek'>('3d')
-  const use3d = !!m3d && view === '3d'
-  const [step3d, setStep3dState] = useState(() => getKid()?.models[index]?.step3d ?? 1)
-  const setStep3d = (s: number) => { setStep3dState(s); updateKidModel(index, { step3d: s }) }
-
   const onChange = useCallback((i: FrameInfo) => {
     setInfo(i)
     updateKidModel(index, { pos: { page: i.page, frame: i.frame } })
   }, [index])
-  const finish = useCallback(() => {
-    updateKidModel(index, { done: true, pos: undefined })
-    setProgress(task.bookId, task.page, task.name, 'gelukt')
-    // Family: store it and send the parent a seintje.
-    if (kid && !task.done) reportBuild(kid, { bookId: task.bookId, page: task.page, name: task.name, dutch: toDutch(task.name) }, 'gelukt').catch(() => {})
-    setScreen('done')
-  }, [index, task.bookId, task.page, task.name, task.done, kid])
+  const finish = useCallback(() => { finishTask(index, task, kid); setScreen('done') }, [index, task, kid])
   const restart = () => {
-    updateKidModel(index, { pos: undefined, done: false, step3d: undefined })
+    updateKidModel(index, { pos: undefined, done: false })
     setStart({ page: task.page, frame: 0 })
-    setStep3dState(1)
     setScreen('start')
   }
-
   const build = () => {
     setStart(getKid()?.models[index]?.pos ?? { page: task.page, frame: 0 })
     setScreen('build')
   }
-
-  const name = toDutch(task.name)
-  const photo = (cls: string) => <ModelThumb bookId={task.bookId} page={task.page} endPage={task.endPage} doc={doc} className={cls} />
-  // The finished model, turning slowly; the photo while three.js loads.
-  const hero = () => m3d
-    ? <Suspense fallback={photo('kid-hero')}><Stage3D model={m3d} step={m3d.steps + 1} className="kid-hero" /></Suspense>
-    : photo('kid-hero')
+  const photo = (cls: string) => <ModelPicture model={task} doc={doc} className={cls} />
 
   let body: React.ReactNode
   if (book === null || phase.kind === 'error') {
@@ -200,97 +242,36 @@ function KidBuild({ index, task, kid, lock, onHome }: { index: number; task: Kid
       <div className="kid-center">
         <div className="kid-big-emoji" aria-hidden="true">🙈</div>
         <p className="kid-parent-note">Dit boekje kan niet geopend worden. Vraag papa of mama.</p>
-        {onHome && <button className="kid-home" onClick={onHome} aria-label="Iets anders kiezen">{<TilesIcon />}</button>}
+        {onHome && <HomeButton onHome={onHome} />}
       </div>
     )
-  } else if (!doc || phase.kind !== 'ready') {
-    body = <div className="kid-center"><div className="kid-spinner" aria-label="Even wachten" /></div>
-  } else if (screen === 'start') {
+  } else if (!doc || phase.kind !== 'ready') body = <Spinner />
+  else if (screen === 'start') {
     body = (
       <div className="kid-center">
-        {hero()}
-        <h1 className="kid-name">{name}</h1>
+        {photo('kid-hero')}
+        <h1 className="kid-name">{nameOf(task)}</h1>
         <button className="kid-go" onClick={build} aria-label="Begin met bouwen">▶</button>
       </div>
     )
-  } else if (screen === 'done') {
-    body = (
-      <div className="kid-center kid-done">
-        <div className="confetti" aria-hidden="true">{Array.from({ length: 24 }, (_, i) => (
-          <i key={i} style={{ left: `${(i * 37) % 100}%`, background: COLORS[i % COLORS.length], animationDelay: `${(i % 8) * 0.15}s` }} />
-        ))}</div>
-        <div className="kid-stars" aria-label="Klaar!">⭐⭐⭐</div>
-        {hero()}
-        <h1 className="kid-name">Klaar!</h1>
-        <div className="kid-row">
-          <button className="kid-again" onClick={restart} aria-label="Nog een keer">↺</button>
-          {onHome && <button className="kid-home" onClick={onHome} aria-label="Iets anders bouwen">{<TilesIcon />}</button>}
-        </div>
-      </div>
-    )
-  } else if (use3d && m3d) {
-    const total3d = seq.length
-    const at = Math.min(step3d, total3d) - 1
-    const last = step3d >= total3d
-    const cur = seq[at]
-    body = (
-      <>
-        <div className="kid-stage">
-          <Suspense fallback={<div className="kid-center"><div className="kid-spinner" aria-label="Even wachten" /></div>}>
-            <Stage3D key={cur.m.id} model={cur.m} step={cur.s} className="kid3d-fill" />
-          </Suspense>
-        </div>
-        <footer className="kid-foot">
-          <button className="kid-back" onClick={() => setStep3d(step3d - 1)} disabled={step3d <= 1} aria-label="Terug">◀</button>
-          <div className="kid-progress" aria-label={`Stap ${at + 1} van ${total3d}`}>
-            {Array.from({ length: total3d }, (_, i) => (
-              <span key={i} className={i < at ? 'done' : i === at ? 'now' : ''} style={{ background: i <= at ? COLORS[i % COLORS.length] : undefined }} />
-            ))}
-          </div>
-          <button className={'kid-next' + (last ? ' finish' : '')} onClick={() => (last ? finish() : setStep3d(step3d + 1))} aria-label={last ? 'Klaar' : 'Verder'}>
-            {last ? '🏁' : '▶'}
-          </button>
-        </footer>
-      </>
-    )
-  } else {
-    const total = info?.total
-    const at = info?.index ?? 0
+  } else if (screen === 'done') body = <Done name={nameOf(task)} onAgain={restart} onHome={onHome}>{photo('kid-hero')}</Done>
+  else {
+    const at = (info?.index ?? 0) + 1
     body = (
       <>
         <div className="kid-stage">
           <FrameViewer ref={viewer} doc={doc} mode="stappen" from={task.page} to={task.endPage} start={start} onChange={onChange} onEnd={finish} />
         </div>
-        <footer className="kid-foot">
-          <button className="kid-back" onClick={() => viewer.current?.flip(-1)} disabled={info?.atStart} aria-label="Terug">◀</button>
-          {total ? (
-            <div className={'kid-progress' + (total > 16 ? ' tiny' : '')} aria-label={`Stap ${at + 1} van ${total}`}>
-              {Array.from({ length: total }, (_, i) => (
-                <span key={i} className={i < at ? 'done' : i === at ? 'now' : ''} style={{ background: i <= at ? COLORS[i % COLORS.length] : undefined }} />
-              ))}
-            </div>
-          ) : <div className="kid-progress" />}
-          <button className={'kid-next' + (info?.atEnd ? ' finish' : '')} onClick={() => (info?.atEnd ? finish() : viewer.current?.flip(1))} aria-label={info?.atEnd ? 'Klaar' : 'Verder'}>
-            {info?.atEnd ? '🏁' : '▶'}
-          </button>
-        </footer>
+        <Steps at={at} total={info?.total ?? (info?.atEnd ? at : at + 1)} onGo={(n) => viewer.current?.flip(n > at ? 1 : -1)} onEnd={finish} />
       </>
     )
   }
-
   return (
     <div className={'kid-screen kid-' + screen}>
       <header className="kid-top">
-        {screen === 'build' && doc ? (
-          <button className="kid-mini" onClick={() => setScreen('start')} aria-label="Zo wordt het">{photo('kid-mini-img')}</button>
-        ) : onHome && screen === 'start' ? (
-          <button className="kid-home small" onClick={onHome} aria-label="Iets anders kiezen">{<TilesIcon />}</button>
-        ) : <span />}
-        {screen === 'build' && m3d && (
-          <button className="kid-switch" onClick={() => setView(use3d ? 'boek' : '3d')} aria-label={use3d ? 'Kijk in het boekje' : 'Kijk in 3D'}>
-            {use3d ? '📖' : <CubeIcon />}
-          </button>
-        )}
+        {screen === 'build' && doc
+          ? <button className="kid-mini" onClick={() => setScreen('start')} aria-label="Zo wordt het">{photo('kid-mini-img')}</button>
+          : onHome && screen === 'start' ? <HomeButton onHome={onHome} small /> : <span />}
         {lock}
       </header>
       {body}
@@ -362,7 +343,8 @@ function MathGate({ onPass, onCancel }: { onPass: () => void; onCancel: () => vo
 /** The children's tablet: "Wie gaat er bouwen?" — each child taps their animal. */
 export function KidPicker() {
   const session = useSession()
-  const [kids, setKids] = useState<Kid[]>()
+  // The last known children right away; the server only refreshes them.
+  const [kids, setKids] = useState<Kid[] | undefined>(() => familyFromCache()?.kids)
   const [note, setNote] = useState('')
   const [gate, setGate] = useState(false)
   const [parent, setParent] = useState(false)
@@ -370,7 +352,7 @@ export function KidPicker() {
   useWakeLock()
   useEffect(() => {
     if (!session) return
-    const load = () => listKids().then(setKids).catch(() => setNote('offline'))
+    const load = () => loadFamily().then((f) => setKids(f.kids)).catch(() => setNote('offline'))
     load()
     const onFocus = () => { if (document.visibilityState === 'visible') load() }
     document.addEventListener('visibilitychange', onFocus)
@@ -392,10 +374,11 @@ export function KidPicker() {
           <span />
           <HoldToUnlock onUnlock={() => setGate(true)} />
         </header>
-        {session === null ? (
+        {session === null && !kids ? (
           <div className="kid-center"><div className="kid-big-emoji" aria-hidden="true">🔑</div><p className="kid-parent-note">Vraag papa of mama om in te loggen.</p></div>
-        ) : !kids ? (
-          note === 'offline'
+        ) : !kids?.length ? (
+          kids ? <div className="kid-center"><div className="kid-big-emoji" aria-hidden="true">🧒</div><p className="kid-parent-note">Er zijn nog geen kinderen toegevoegd.</p></div>
+            : note === 'offline'
             ? <div className="kid-center"><div className="kid-big-emoji" aria-hidden="true">📶</div><p className="kid-parent-note">Geen internet. Probeer het zo nog eens.</p></div>
             : <div className="kid-center"><div className="kid-spinner" aria-label="Even wachten" /></div>
         ) : (
@@ -418,7 +401,7 @@ export function KidPicker() {
         <div className="sheet" onClick={(e) => { if (e.target === e.currentTarget) setParent(false) }}>
           <div className="panel" role="dialog" aria-modal="true" aria-label="Voor ouders">
             <div className="phead"><h2>Voor ouders</h2><button className="x" onClick={() => setParent(false)} aria-label="Sluiten">×</button></div>
-            <p>Dit is de kindertablet. Lijstjes vul je in de Bouwbox op je eigen telefoon, met de knop <b>Kind</b> bij Modellen.</p>
+            <p>Dit is de kindertablet. Lijstjes vul je in de Bouwbox op je eigen telefoon, door bij een model op het dier van je kind te tikken.</p>
             <div className="actions col">
               <button className="btn pri big" onClick={() => { setTablet(false); go({ name: session ? 'home' : 'storage' }) }}>{session ? 'Kindertablet uitzetten' : 'Uitzetten en inloggen'}</button>
               <button className="btn" onClick={() => setParent(false)}>Terug</button>

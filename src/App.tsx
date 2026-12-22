@@ -3,6 +3,7 @@ import { useRoute } from './lib/route'
 import { getKid, getTablet, useSetting } from './lib/settings'
 import { Home } from './pages/Home'
 import { Catalog } from './pages/Catalog'
+import { BuildPage } from './pages/BuildPage'
 import { Storage } from './pages/Storage'
 import { Logo } from './components/Logo'
 
@@ -38,15 +39,16 @@ export function App() {
         <div className="in">
           <a className="brand" href="#/"><Logo /><span>Bouwbox</span></a>
           <nav className="tabs">
-            <a className="tab" aria-current={route.name === 'home' ? 'page' : undefined} href="#/">Mijn boekjes</a>
-            <a className="tab" aria-current={route.name === 'catalog' ? 'page' : undefined} href="#/zoeken">Zoeken</a>
-            <a className="tab icon" aria-current={route.name === 'storage' ? 'page' : undefined} href="#/opslag" aria-label="Opslag en instellingen">⚙︎</a>
+            <a className="tab" aria-current={route.name === 'home' || route.name === 'build' ? 'page' : undefined} href="#/">Bouwen</a>
+            <a className="tab" aria-current={route.name === 'catalog' ? 'page' : undefined} href="#/dozen">Dozen</a>
+            <a className="tab icon" aria-current={route.name === 'storage' ? 'page' : undefined} href="#/instellingen" aria-label="Instellingen">⚙︎</a>
           </nav>
         </div>
       </header>
       {recoveryLink && <Suspense fallback={null}><SetPassword /></Suspense>}
       <main>
         {route.name === 'home' && <Home />}
+        {route.name === 'build' && <BuildPage id={route.id} />}
         {route.name === 'catalog' && <Catalog />}
         {route.name === 'storage' && <Storage />}
       </main>

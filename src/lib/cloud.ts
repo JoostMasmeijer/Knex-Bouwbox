@@ -1,5 +1,6 @@
 import { createClient, type Session } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
+import { clearFamilyCache, type BuildReport, type Save } from './familyCache'
 
 // The family part: parent login, children's profiles and lists, finished builds
 // and a "seintje" to the parent's phone. Only which models and progress go to
@@ -18,7 +19,7 @@ export const supabase = createClient(url ?? 'http://invalid.local', key ?? 'miss
 export interface Kid { id: string; name: string; animal: string; position: number }
 export interface KidModelRow {
   id: string; kid_id: string; book_id: string; book_code: string | null
-  page: number; end_page: number; name: string; position: number; done: boolean
+  page: number; end_page: number; part?: number; name: string; position: number; done: boolean
   state: { pos?: { page: number; frame: number }; step3d?: number }
 }
 
@@ -74,7 +75,7 @@ export const resetPassword = async (email: string) => {
   check(await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }))
 }
 export const setPassword = async (password: string) => { check(await supabase.auth.updateUser({ password })); doneRecovering() }
-export const signOut = async () => { await supabase.auth.signOut() }
+export const signOut = async () => { clearFamilyCache(); await supabase.auth.signOut() }
 
 // ---- children ----
 export async function listKids(): Promise<Kid[]> {
@@ -91,25 +92,26 @@ export async function listKidModels(kidId?: string): Promise<KidModelRow[]> {
   return check(await q) as KidModelRow[]
 }
 
-export interface ModelRef { bookId: string; bookCode?: string; page: number; endPage: number; name: string }
+export interface ModelRef { bookId: string; bookCode?: string; page: number; part?: number; endPage: number; name: string }
 
 /** Puts a model on a child's list, or takes it off. */
 export async function setOnList(kidId: string, m: ModelRef, on: boolean, position = 0) {
   if (on) {
     check(await supabase.from('kid_models').upsert({
-      kid_id: kidId, book_id: m.bookId, book_code: m.bookCode ?? null, page: m.page, end_page: m.endPage, name: m.name,
+      kid_id: kidId, book_id: m.bookId, book_code: m.bookCode ?? null, page: m.page, part: m.part ?? 0, end_page: m.endPage, name: m.name,
       position, done: false, state: {}, updated_at: new Date().toISOString(),
-    }, { onConflict: 'kid_id,book_id,page' }))
+    }, { onConflict: 'kid_id,book_id,page,part' }))
   } else {
-    check(await supabase.from('kid_models').delete().eq('kid_id', kidId).eq('book_id', m.bookId).eq('page', m.page))
+    check(await supabase.from('kid_models').delete().eq('kid_id', kidId).eq('book_id', m.bookId).eq('page', m.page).eq('part', m.part ?? 0))
   }
 }
 
-/** The child's place in a model, saved now and then (fire and forget). */
-export function saveKidModel(kidId: string, bookId: string, page: number, done: boolean, state: KidModelRow['state']) {
-  supabase.from('kid_models').update({ done, state, updated_at: new Date().toISOString() })
-    .eq('kid_id', kidId).eq('book_id', bookId).eq('page', page)
-    .then(({ error }) => { if (error) console.warn('save', error.message) })
+/** Sends a child's place in a model; false = no connection, try later. */
+export async function sendSave(x: Save): Promise<boolean> {
+  const { error } = await supabase.from('kid_models').update({ done: x.done, state: x.state, updated_at: new Date(x.at).toISOString() })
+    .eq('kid_id', x.kidId).eq('book_id', x.bookId).eq('page', x.page).eq('part', x.part)
+  if (error) console.warn('save', error.message)
+  return !error
 }
 
 export async function countBuilds(): Promise<Record<string, number>> {
@@ -119,13 +121,15 @@ export async function countBuilds(): Promise<Record<string, number>> {
   return out
 }
 
-/** A child finished (or misses parts): store it and tell the parent's phones. */
-export async function reportBuild(kid: { id: string; name: string }, m: { bookId: string; page: number; name: string; dutch: string }, status: 'gelukt' | 'tekort') {
-  const { error } = await supabase.from('builds').insert({ kid_id: kid.id, book_id: m.bookId, page: m.page, name: m.name, status })
-  if (error) console.warn('build', error.message)
+/** A child finished (or misses parts): store it and tell the parent's phones. False = try later. */
+export async function sendBuild(b: BuildReport): Promise<boolean> {
+  const { error } = await supabase.from('builds').insert({ kid_id: b.kid.id, book_id: b.bookId, page: b.page, part: b.part, name: b.name, status: b.status, at: new Date(b.at).toISOString() })
+  // 23503: the child was removed in the meantime; nothing to store any more.
+  if (error) { console.warn('build', error.message); return ['23503', '42501'].includes(error.code) && !!current }
   const reg = await navigator.serviceWorker?.getRegistration().catch(() => undefined)
   const own = await reg?.pushManager?.getSubscription().catch(() => null)
-  await supabase.functions.invoke('notify', { body: { kid: kid.name, model: m.dutch, status, exclude: own?.endpoint } }).catch(() => {})
+  await supabase.functions.invoke('notify', { body: { kid: b.kid.name, model: b.dutch, status: b.status, exclude: own?.endpoint } }).catch(() => {})
+  return true
 }
 
 // ---- seintjes (Web Push) ----
