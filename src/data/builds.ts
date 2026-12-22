@@ -3,6 +3,8 @@ import { CATALOG } from './catalog'
 import { MODELS_3D } from './models3d'
 import index from './models-index.json'
 import { toDutch } from './names-nl'
+import { SET_12418 } from './parts'
+import { partsFor, type Model3D } from '../lib/knex3d'
 
 // Everything you can make, over all booklets and our own 3D designs, so people
 // search for "haai" and not for a booklet. models-index.json is made by
@@ -26,6 +28,8 @@ export interface Build {
   code: string
   /** The box you need for it. */
   box: string
+  /** Another box that has all the parts too (counted from its 3D version). */
+  fits?: string
   page: number
   endPage: number
   /** Two models on one page: 0 and 1. */
@@ -69,9 +73,16 @@ const look = (name: string): { emoji: string; theme: Theme } => {
 
 // The 3D models come in small steps, so younger children manage them.
 const AGE_3D: Record<string, number> = {
-  '12418-ijshoorntje': 4, '12418-vis': 5, '12418-kokospalm': 6,
+  '12418-ijshoorntje': 4, '12418-vis': 5, '12418-kokospalm': 6, '12418-trex': 8, '12418-reuzenrad': 8, '16511-zweefmolen': 8,
   dino: 5, luchtballon: 4, camera: 5, reuzenrad: 7, draaimolen: 6,
 }
+/** Parts that box 12418 has too few of. It is the one box whose contents we know. */
+export const shortage = (m: Model3D) =>
+  partsFor(m).map((x) => ({ part: x.part, count: x.count - (SET_12418[x.part.id] ?? 0) })).filter((x) => x.count > 0)
+
+/** Can you build it with one of these boxes? */
+export const inBoxes = (b: Build, boxes: string[] = []) => boxes.includes(b.box) || (!!b.fits && boxes.includes(b.fits))
+
 const ageFor = (pages: number) => (pages <= 1 ? 6 : pages === 2 ? 7 : pages === 3 ? 8 : 9)
 
 const make = (b: Omit<Build, 'id' | 'dutch' | 'emoji' | 'theme'>, key = b.code): Build =>
@@ -85,7 +96,7 @@ function fromCatalog(): Build[] {
     for (const [name, page, endPage] of list) {
       const m3d = MODELS_3D.filter((m) => m.code === code && m.page === page)
       const base = { bookId: 'cat-' + code, code, box: code, page, endPage }
-      if (m3d.length) for (const m of m3d) out.push(make({ ...base, part: m.part ?? 0, name: m.name, age: AGE_3D[m.id] ?? 6, m3d: m.id }))
+      if (m3d.length) for (const m of m3d) out.push(make({ ...base, part: m.part ?? 0, name: m.name, age: AGE_3D[m.id] ?? 6, m3d: m.id, ...(code !== '12418' && shortage(m).length === 0 && { fits: '12418' }) }))
       else out.push(make({ ...base, part: 0, name: name || item.name, age: ageFor(endPage - page + 1) }))
     }
   }

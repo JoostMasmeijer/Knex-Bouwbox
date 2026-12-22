@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { ModelPicture } from '../components/ModelThumb'
-import { BUILDS, buildFor, buildsFromBooks, searchBuilds, THEMES, type Build, type Theme } from '../data/builds'
+import { BUILDS, buildFor, buildsFromBooks, inBoxes, searchBuilds, THEMES, type Build, type Theme } from '../data/builds'
 import { toDutch } from '../data/names-nl'
 import { db, thumbId, type Progress } from '../lib/db'
 import { href } from '../lib/route'
@@ -40,7 +40,7 @@ export function Home() {
   const found = searchBuilds(all, q).filter((b) => !theme || b.theme === theme)
   const fits = (b: Build) => !age || harder || ageOf(b) <= age
   const easyFirst = (l: Build[]) => (q ? l : [...l].sort((a, b) => ageOf(a) - ageOf(b)))
-  const mine = (b: Build) => !!boxes?.includes(b.box) || !b.bookId.startsWith('cat-') && b.code !== 'bouwbox'
+  const mine = (b: Build) => inBoxes(b, boxes) || !b.bookId.startsWith('cat-') && b.code !== 'bouwbox'
   const own = easyFirst(found.filter(mine))
   const rest = easyFirst(found.filter((b) => !mine(b)))
   const ownFit = own.filter(fits), restFit = rest.filter(fits)

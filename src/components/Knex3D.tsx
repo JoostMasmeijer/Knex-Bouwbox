@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { bounds, connectorById, frameOf, inset, rodEnds, slotTurn, type Model3D, type Part, type Vec3 } from '../lib/knex3d'
+import { bounds, connectorById, frameOf, inset, rodEnds, slotTurn, type Model3D, type Part, type Vec3, ownerAt, sceneAt } from '../lib/knex3d'
 import { light, partGeometry, plastic } from './knexGeometry'
 
 // three.js view of a K'NEX model. Drag to turn it all the way round, pinch or
@@ -15,31 +15,31 @@ const v = (p: Vec3) => new THREE.Vector3(p[0], p[1], p[2])
 const Y = new THREE.Vector3(0, 1, 0)
 const VIEW: Vec3 = [-0.12, 0.2, 0.97]
 
-interface Piece { step: number; part: Part; axis?: THREE.Vector3; obj: THREE.Mesh; mat: THREE.MeshStandardMaterial; color: THREE.Color; pale: THREE.Color; home: THREE.Vector3 }
+interface Piece { step: number; mod?: string; part: Part; axis?: THREE.Vector3; obj: THREE.Mesh; mat: THREE.MeshStandardMaterial; color: THREE.Color; pale: THREE.Color; home: THREE.Vector3 }
 
 /** One mesh per part, in its place in the finished model. */
 export function buildPieces(model: Model3D): Piece[] {
   const map = connectorById(model)
   const pieces: Piece[] = []
-  const push = (part: Part, step: number, place: (m: THREE.Mesh) => void) => {
+  const push = (part: Part, step: number, mod: string | undefined, place: (m: THREE.Mesh) => void) => {
     const mat = plastic(part.color)
     const obj = new THREE.Mesh(partGeometry(part), mat)
     obj.castShadow = obj.receiveShadow = true
     place(obj)
     const color = mat.color.clone()
-    pieces.push({ step, part, axis: part.kind === 'wheel' || part.kind === 'spacer' || part.kind === 'cap' ? Y.clone().applyQuaternion(obj.quaternion) : undefined, obj, mat, color, pale: color.clone().lerp(new THREE.Color('#fbf8ef'), 0.58), home: obj.position.clone() })
+    pieces.push({ step, mod, part, axis: part.kind === 'wheel' || part.kind === 'spacer' || part.kind === 'cap' ? Y.clone().applyQuaternion(obj.quaternion) : undefined, obj, mat, color, pale: color.clone().lerp(new THREE.Color('#fbf8ef'), 0.58), home: obj.position.clone() })
   }
   for (const r of model.rods) {
     const [a, b] = rodEnds(model, r, map).map(v)
     const dir = b.clone().sub(a).normalize()
-    push(model.parts[r.part], r.step, (m) => {
+    push(model.parts[r.part], r.step, r.mod, (m) => {
       m.position.copy(a).addScaledVector(dir, inset(model, r.from, [dir.x, dir.y, dir.z], map))
       m.quaternion.setFromUnitVectors(Y, dir)
     })
   }
   for (const c of model.connectors) {
     const part = model.parts[c.part]
-    push(part, c.step, (m) => {
+    push(part, c.step, c.mod, (m) => {
       m.position.copy(v(c.at))
       if (part.kind === 'wheel' || part.kind === 'spacer' || part.kind === 'cap') {
         m.quaternion.setFromUnitVectors(Y, v(c.axis ?? [0, 1, 0]).normalize())
@@ -125,6 +125,8 @@ export const Knex3D = forwardRef<Knex3DHandle, { model: Model3D; step: number; c
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.PCFShadowMap
+    renderer.shadowMap.autoUpdate = false // only while something slides: saves half the work
+    let slid = -1
     el.appendChild(renderer.domElement)
 
     const scene = new THREE.Scene()
@@ -164,6 +166,7 @@ export const Knex3D = forwardRef<Knex3DHandle, { model: Model3D; step: number; c
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
     let current = 0, since = 0
     let groups: Group[] = []
+    let shown = new Set<Piece>(), fresh = new Set<Piece>()
     // The camera follows what is built so far and leaves room for the new parts.
     const fly = { box: whole, from: c.clone(), dir: view.clone(), dFrom: 1, t0: -1 }
     const frame = (straight: boolean, jump: boolean) => {
@@ -177,14 +180,19 @@ export const Knex3D = forwardRef<Knex3DHandle, { model: Model3D; step: number; c
       const first = current === 0
       current = s
       since = performance.now()
-      const old = pieces.filter((p) => p.step < s), now = pieces.filter((p) => p.step === s)
+      // A loose section (leg, head) is built apart; in its join step it moves on as a whole.
+      const { on, joining } = sceneAt(model, s)
+      const now = pieces.filter((p) => (joining ? p.step < s && ownerAt(model, p.mod, s) === joining : p.step === s))
+      const old = pieces.filter((p) => p.step < s && ownerAt(model, p.mod, s) === on)
+      shown = new Set([...old, ...now])
+      fresh = new Set(now)
       groups.forEach((g) => { scene.remove(g.arrow.g); g.arrow.mat.dispose() })
       groups = []
       const box = boxOf([...old, ...now])
       if (old.length && now.length) {
         // New parts wait beside their place: outwards from the model, a bit to the front.
         const mid = boxOf(old).getCenter(new THREE.Vector3())
-        for (const list of groupsOf(now)) {
+        for (const list of joining ? [now] : groupsOf(now)) {
           const to = boxOf(list).getCenter(new THREE.Vector3())
           const away = to.clone().sub(mid)
           // Wheels, rings and caps slide along their rod.
@@ -235,11 +243,13 @@ export const Knex3D = forwardRef<Knex3DHandle, { model: Model3D; step: number; c
       const t = (now - since) % 5600
       const u = reduce ? 1 : smooth(clamp((t - 1600) / 900))
       const done = current > model.steps
+      const pose = current * 10 + (groups.length ? u : 0)
+      if (pose !== slid) { slid = pose; renderer.shadowMap.needsUpdate = true }
       for (const p of pieces) {
-        p.obj.visible = p.step <= current
+        p.obj.visible = shown.has(p)
         if (!p.obj.visible) continue
         p.obj.position.copy(p.home)
-        p.mat.color.copy(p.step === current || done ? p.color : p.pale)
+        p.mat.color.copy(fresh.has(p) || done ? p.color : p.pale)
       }
       for (const g of groups) {
         for (const p of g.pieces) p.obj.position.addScaledVector(g.away, 1 - u)

@@ -17,6 +17,8 @@ const NAMES: Record<string, string> = {
   'horse': 'Paard', 'hot air balloon': 'Luchtballon', 'hot rod': 'Hotrod', 'hummingbird': 'Kolibrie',
   'ice cream cone': 'IJshoorntje', 'ice cream cone/fish': 'IJshoorntje / Vis', 'inner tube': 'Zwemband', 'jellyfish': 'Kwal',
   'jet': 'Straaljager', 'jet fighter': 'Straaljager', 'lifeguard stand': 'Strandwachttoren',
+  'little camera': 'Kleine fotocamera', 'little dinosaur': 'Kleine dinosaurus', 'little ferris wheel': 'Klein reuzenrad',
+  'little hot air balloon': 'Kleine luchtballon', 'little merry-go-round': 'Kleine draaimolen',
   'lobster': 'Kreeft', 'megaphone': 'Megafoon', 'monkey & gym': 'Aap en klimrek', 'merry-go-round': 'Draaimolen', 'moon rover': 'Maanwagen',
   'moose/snowboarder': 'Eland / Snowboarder', 'motorcycle': 'Motor', 'mudfish': 'Modderkruiper',
   'muscle car': 'Sportauto', 'owl': 'Uil', 'parrot': 'Papegaai', 'patrol bot': 'Patrouillerobot',

@@ -29,6 +29,10 @@ export interface Part {
   slots?: number[]
   /** Rods: length from connector centre to connector centre (1 = classic green rod). */
   length?: number
+  /** Direction (degrees) of the opening that slides into another connector. */
+  notch?: number
+  /** Has a small peg standing on its round end. */
+  peg?: boolean
   /** Rods from thick to thin: the thickness at the `to` end. */
   toSize?: Size
   /** Number in the parts list of the booklet. */
@@ -36,6 +40,8 @@ export interface Part {
 }
 
 export interface Connector {
+  /** Loose section it belongs to (see Model3D.joins). */
+  mod?: string
   id: string
   part: string
   at: Vec3
@@ -49,6 +55,7 @@ export interface Connector {
 }
 
 export interface Rod {
+  mod?: string
   id: string
   part: string
   /** Connector ids (or free points, for a loose rod end). */
@@ -72,6 +79,8 @@ export interface Model3D {
   rods: Rod[]
   /** How sure we are that this matches the booklet. */
   note?: string
+  /** Loose sections (a leg, the head): built apart, clicked on in `step`, onto the body or `into` another section. */
+  joins?: Record<string, { step: number; into?: string }>
   /** Two models on one page (IJshoorntje, Vis): 0 is the first, 1 the second. */
   part?: number
   /** From which side to look first (direction from the model to the eye). */
@@ -135,10 +144,31 @@ export function frameOf(m: Model3D, c: Connector): { normal: Vec3; dir: Vec3 } {
   return { normal: other ? norm(cross(dir, other)) : [0, 0, 1], dir }
 }
 
+interface Clip { rod: Rod; dir: Vec3; at: number }
+
+/** Rods clicked sideways into a flat connector or an adapter: they stand upright on it. */
+export function sideClips(m: Model3D, c: Connector, f = frameOf(m, c), map = connectorById(m)): Clip[] {
+  const p = m.parts[c.part]
+  if (p.kind !== 'connector' && p.kind !== 'adapter') return []
+  const out: Clip[] = []
+  for (const rod of m.rods) {
+    const [a, b] = rodEnds(m, rod, map)
+    const d = norm(sub(b, a))
+    if (Math.abs(dot(d, f.normal)) < 0.99) continue
+    const at = dot(sub(c.at, a), d)
+    if (at < -0.05 || at > len(sub(b, a)) + 0.05) continue
+    const v = sub(add(a, scale(d, at)), c.at), l = len(v)
+    const ok = p.kind === 'adapter' ? l > 0.1 && l < 0.17 : Math.abs(l - DIMS[p.size].clip) < 0.02 && m.parts[rod.part].size === p.size
+    if (ok) out.push({ rod, dir: scale(v, 1 / l), at })
+  }
+  return out
+}
+
 /** Angles (degrees, multiples of 45) of the rods in a flat connector, seen in its own frame. */
 function usedSlots(m: Model3D, c: Connector, f = frameOf(m, c)): number[] {
   const y = cross(f.normal, f.dir)
   return rodDirections(m, c).filter((d) => Math.abs(dot(d, f.normal)) < 0.99)
+    .concat(sideClips(m, c, f).map((x) => x.dir))
     .map((d) => Math.round(deg(Math.atan2(dot(d, y), dot(d, f.dir))) / 45) * 45)
 }
 
@@ -185,6 +215,10 @@ function threaded(m: Model3D, r: Rod, map = connectorById(m)): { seats: Seat[]; 
     if (at < -room || at > length + room) continue
     seats.push({ c, at, half })
   }
+  for (const c of m.connectors) {
+    const hit = sideClips(m, c, undefined, map).find((x) => x.rod === r)
+    if (hit) seats.push({ c, at: hit.at, half: DIMS[m.parts[c.part].kind === 'adapter' ? 'klein' : m.parts[c.part].size].t / 2 })
+  }
   return { seats: seats.sort((x, y) => x.at - y.at), length }
 }
 
@@ -192,12 +226,6 @@ function threaded(m: Model3D, r: Rod, map = connectorById(m)): { seats: Seat[]; 
 export function perpendicular(v: Vec3): Vec3 {
   const t: Vec3 = Math.abs(v[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]
   return norm(cross(v, t))
-}
-
-/** Distance from a point to a rod. */
-function nearRod([a, b]: [Vec3, Vec3], p: Vec3) {
-  const d = sub(b, a), k = Math.max(0, Math.min(1, dot(sub(p, a), d) / dot(d, d)))
-  return len(sub(p, add(a, scale(d, k))))
 }
 
 export interface Problem { what: string; detail: string }
@@ -255,7 +283,7 @@ export function validate(m: Model3D, tolerance = 0.02): Problem[] {
     }
     const dirs = rodDirections(m, c)
     const slidIn = m.connectors.some((o) => o !== c && len(sub(o.at, c.at)) < 1e-6)
-    const clipped = part?.kind === 'adapter' && m.rods.some((r) => nearRod(rodEnds(m, r, map), c.at) < 0.14)
+    const clipped = !!part && sideClips(m, c).length > 0
     if (!dirs.length && !slidIn && !clipped && !onRod.has(c.id)) problems.push({ what: c.id, detail: 'zit nergens aan vast' })
     if (part?.kind === 'adapter') {
       // An adapter joins two rods in one straight line.
@@ -289,7 +317,37 @@ export function validate(m: Model3D, tolerance = 0.02): Problem[] {
     // More rods than slots cannot be built.
     if (part.kind === 'connector' && part.slots && groups[0].length > part.slots.length) problems.push({ what: c.id, detail: `${groups[0].length} staven, maar maar ${part.slots.length} gaatjes` })
   }
+  if (!problems.length) for (const g of looseParts(m).slice(1)) problems.push({ what: g[0], detail: `los van de rest: ${g.join(', ')}` })
   return problems
+}
+
+/** The section something belongs to when step `s` starts: a finished one is part of what it was clicked on. */
+export function ownerAt(m: Model3D, mod: string | undefined, s: number): string | undefined {
+  let q = mod
+  while (q && m.joins?.[q] && m.joins[q].step < s) q = m.joins[q].into
+  return q
+}
+
+/** What to show in step `s`: the section being worked on (none: the body) and the one clicked on now. */
+export function sceneAt(m: Model3D, s: number): { on?: string; joining?: string } {
+  const join = Object.entries(m.joins ?? {}).find(([, j]) => j.step === s)
+  if (join) return { on: join[1].into, joining: join[0] }
+  return { on: [...m.rods, ...m.connectors].find((x) => x.step === s)?.mod }
+}
+
+/** Groups of parts that hold on to each other. One group = one solid model. */
+export function looseParts(m: Model3D): string[][] {
+  const map = connectorById(m), up = new Map<string, string>()
+  const root = (x: string): string => { const u = up.get(x) ?? x; return u === x ? x : root(u) }
+  const tie = (a: string, b: string) => { up.set(root(a), root(b)) }
+  for (const r of m.rods) {
+    for (const e of [r.from, r.to]) if (typeof e === 'string') tie(r.id, e)
+    for (const { c } of threaded(m, r, map).seats) tie(r.id, c.id)
+  }
+  m.connectors.forEach((c, i) => m.connectors.slice(i + 1).forEach((o) => { if (len(sub(o.at, c.at)) < 1e-6) tie(c.id, o.id) }))
+  const groups = new Map<string, string[]>()
+  for (const x of [...m.rods, ...m.connectors]) groups.set(root(x.id), [...(groups.get(root(x.id)) ?? []), x.id])
+  return [...groups.values()].sort((a, b) => b.length - a.length)
 }
 
 export interface PartCount { part: Part; count: number }

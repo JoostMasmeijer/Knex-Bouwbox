@@ -17,14 +17,16 @@ export interface Dims {
   tip: number
   /** Thickness of a connector. */
   t: number
+  /** Distance from the centre to a rod that is clicked sideways into a slot. */
+  clip: number
   /** Thickness of its walls and prongs. */
   wall: number
 }
 
 /** Classic (groot) and thin Imagine (klein) parts. */
 export const DIMS: Record<Size, Dims> = {
-  groot: { rod: 0.081, R: 0.495, tip: 0.27, t: 0.2, wall: 0.036 },
-  klein: { rod: 0.051, R: 0.32, tip: 0.152, t: 0.13, wall: 0.024 },
+  groot: { rod: 0.081, R: 0.495, tip: 0.27, clip: 0.36, t: 0.2, wall: 0.036 },
+  klein: { rod: 0.051, R: 0.32, tip: 0.152, clip: 0.233, t: 0.13, wall: 0.024 },
 }
 
 /** Half the width of a slot: the prongs' centre lines sit this far from its middle. */
@@ -41,16 +43,15 @@ const turn = (deg: number, x: number, y: number): [number, number] => {
  * A flat connector as a set of upright walls, seen from the front: around a
  * ring in the middle, every slot has a stop for the rod's tip and two prongs,
  * with spokes in between. The outer walls of a partial connector run on to the
- * middle. A connector with seven slots has a notch in place of the eighth: two
- * of them slide into each other there. Slot angles in degrees, 0 = +x, 90 = +y.
+ * middle. A connector with a `notch` (angle) can slide into another one there. Slot angles in degrees, 0 = +x, 90 = +y.
  */
-export function connectorWalls(slots: readonly number[], size: Size): { bars: Bar[]; ring?: { inner: number; outer: number } } {
+export function connectorWalls(slots: readonly number[], size: Size, notch?: number): { bars: Bar[]; ring?: { inner: number; outer: number } } {
   const { R, tip, rod, wall, t } = DIMS[size]
   const w = prongOffset(size)
   const a0 = tip - wall / 2
   const inner = rod + 0.012, outer = inner + wall
   const has = (a: number) => slots.some((s) => (((s - a) % 360) + 360) % 360 === 0)
-  const notched = slots.length === 7
+  const notched = notch !== undefined
   const bars: Bar[] = []
   const bar = (a: number, x0: number, y0: number, x1: number, y1: number, k = 1) => {
     const [p, q] = [turn(a, x0, y0), turn(a, x1, y1)]
@@ -76,13 +77,18 @@ export function connectorWalls(slots: readonly number[], size: Size): { bars: Ba
   }
   if (notched) {
     // The notch: two walls as far apart as the other connector is thick.
-    const gap = [0, 45, 90, 135, 180, 225, 270, 315].find((a) => !has(a + slots[0]))! + slots[0]
+    const gap = notch
     const half = t / 2 + wall / 2
     for (const side of [-1, 1]) {
       bar(gap, 0, side * half, a0 * 0.95, side * half)
       const [x, y] = [a0, -side * w] // inner corner of the neighbouring slot
       const [px, py] = turn(side * 45, x, y)
-      bar(gap, a0 * 0.95, side * half, px, py)
+      if (has(gap + side * 45)) bar(gap, a0 * 0.95, side * half, px, py)
+      else {
+        // Half connector: a long flat edge that ends in the prong of the opposite slot.
+        bar(gap, a0 * 0.95, side * half, R * 0.78, side * half)
+        bar(gap, 0, side * half, -a0, side * w)
+      }
     }
     bar(gap, 0, -half, 0, half)
     return { bars }
@@ -117,4 +123,4 @@ export function rodSection(size: Size, n = 32): Pt[] {
 }
 
 /** Length along the rod of the parts that slide onto one (connectors: their thickness). */
-export const AXLE_LENGTH: Record<string, number> = { wiel: 0.2, band: 0.17, 'ring-blauw': 0.07, 'ring-grijs': 0.26, dop: 0.27 }
+export const AXLE_LENGTH: Record<string, number> = { wiel: 0.2, band: 0.17, 'ring-blauw': 0.07, 'ring-grijs': 0.23, dop: 0.24, 'k-ring': 0.115, 'k-ring-blauw': 0.19, 'k-ring-wit': 0.3, 'k-dop': 0.17 }

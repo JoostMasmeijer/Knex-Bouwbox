@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MODELS_3D, models3dFor } from '../src/data/models3d'
 import { PARTS, SET_12418 } from '../src/data/parts'
-import { bounds, partsFor, validate, type Model3D } from '../src/lib/knex3d'
+import { bounds, looseParts, ownerAt, partsFor, sceneAt, validate, type Model3D } from '../src/lib/knex3d'
 
 const P = {
   r: { id: 'r', kind: 'rod' as const, name: 'staaf', color: '#000', size: 'klein' as const },
@@ -45,10 +45,10 @@ describe('3D models', () => {
     expect(bounds(m).radius).toBeGreaterThan(0.5)
   })
   it('every step adds something', () => {
-    for (const m of MODELS_3D) for (let s = 1; s <= m.steps; s++) expect(partsFor(m, s).length).toBeGreaterThan(0)
+    for (const m of MODELS_3D) for (let s = 1; s <= m.steps; s++) expect(partsFor(m, s).length > 0 || !!sceneAt(m, s).joining, `${m.id} stap ${s}`).toBe(true)
   })
   it('uses no more parts than are in the box', () => {
-    for (const m of MODELS_3D.filter((x) => x.code === '12418')) {
+    for (const m of MODELS_3D.filter((x) => ['12418', 'bouwbox'].includes(x.code))) {
       for (const { part, count } of partsFor(m)) {
         expect(count, `${m.id}: ${part.name}`).toBeLessThanOrEqual(SET_12418[part.id] ?? 0)
       }
@@ -78,5 +78,33 @@ describe('3D models', () => {
     expect(models3dFor('12418', 8, 9).map((m) => m.name)).toEqual([])
     expect(models3dFor('12418', 5).map((m) => m.name)).toEqual(['Coconut Tree'])
     expect(models3dFor(undefined, 4)).toEqual([])
+  })
+})
+
+describe('models from the booklets', () => {
+  const model = (id: string) => MODELS_3D.find((m) => m.id === id)!
+  it('the swing ride has exactly the parts printed in its booklet', () => {
+    const got = Object.fromEntries(partsFor(model('16511-zweefmolen')).map((x) => [x.part.id, x.count]))
+    // Added up from the blue boxes with steps 1 to 4.
+    expect(got).toEqual({
+      wit: 12, blauw: 5, geel: 1, roze: 2, groen: 4, limoen: 4, 'i-zwart': 28, 'i-geel': 5, 'i-grijs': 2,
+      'c-geel': 4, 'c-rood': 4, 'c-blauw': 1, 'c-schuif': 1, 'c-oranje': 1, 'c-wit': 1, 'c-groen': 4,
+      'k-schuif': 10, 'k-lichtgrijs': 6, 'k-geel': 8, 'k-rood': 2, 'k-zwart': 4, 'k-grijs': 8,
+      'ring-blauw': 4, 'ring-grijs': 2, dop: 1,
+    })
+  })
+  it('loose sections are built apart, then become part of what they are clicked on', () => {
+    const m = model('12418-trex'), j = m.joins!
+    expect(j.bovenkaak.into).toBe('kop')
+    expect(sceneAt(m, j.bovenkaak.step)).toEqual({ on: 'kop', joining: 'bovenkaak' })
+    expect(ownerAt(m, 'bovenkaak', j.bovenkaak.step)).toBe('bovenkaak')
+    expect(ownerAt(m, 'bovenkaak', j.kop.step)).toBe('kop')
+    expect(ownerAt(m, 'bovenkaak', m.steps + 1)).toBe(undefined)
+  })
+  it('finds parts that hold on to nothing', () => {
+    const m = model('12418-vis')
+    expect(looseParts(m)).toHaveLength(1)
+    const extra = { ...m, rods: [...m.rods, { id: 'los', part: 'groen', from: [9, 9, 9] as [number, number, number], to: [9, 9.46, 9] as [number, number, number], step: 1 }] }
+    expect(validate(extra).some((x) => x.what === 'los')).toBe(true)
   })
 })

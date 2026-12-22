@@ -26,7 +26,7 @@ const list: (Part & { inBox: number })[] = [
 
   // classic connectors (flat)
   { id: 'c-wit', no: '90908', inBox: 7, kind: 'connector', name: 'witte ster', color: '#e6e7e1', size: 'groot', slots: slots(8) },
-  { id: 'c-blauw', no: '90907', inBox: 6, kind: 'connector', name: 'blauwe ster', color: '#0f62ad', size: 'groot', slots: slots(7) },
+  { id: 'c-blauw', no: '90907', inBox: 6, kind: 'connector', name: 'blauwe ster', color: '#0f62ad', size: 'groot', slots: slots(7), notch: 315 },
   { id: 'c-groen', no: '90905', inBox: 10, kind: 'connector', name: 'groen stuk', color: '#0b7f3a', size: 'groot', slots: slots(4) },
   { id: 'c-geel', no: '90906', inBox: 9, kind: 'connector', name: 'geel stuk', color: '#eeb01f', size: 'groot', slots: slots(5) },
   { id: 'c-rood', no: '90904', inBox: 11, kind: 'connector', name: 'rood stuk', color: '#d8161e', size: 'groot', slots: slots(3) },
@@ -37,7 +37,15 @@ const list: (Part & { inBox: number })[] = [
   { id: 'k-geel', no: '509042', inBox: 10, kind: 'connector', name: 'klein geel stuk', color: '#eeb01f', size: 'klein', slots: slots(3) },
   { id: 'k-oranje', no: '509032', inBox: 9, kind: 'connector', name: 'klein oranje stuk', color: '#ee7d1f', size: 'klein', slots: slots(2) },
   { id: 'k-lichtgrijs', no: '509052', inBox: 10, kind: 'connector', name: 'klein lichtgrijs stuk', color: '#cfcfc4', size: 'klein', slots: slots(4) },
-  { id: 'k-grijs', no: '509072', inBox: 10, kind: 'connector', name: 'kleine grijze ster', color: '#7d7e80', size: 'klein', slots: slots(7) },
+  { id: 'k-grijs', no: '509072', inBox: 10, kind: 'connector', name: 'kleine grijze ster', color: '#7d7e80', size: 'klein', slots: slots(7), notch: 315 },
+  { id: 'c-schuif', no: '909091', inBox: 12, kind: 'connector', name: 'donkergrijs schuifstuk', color: '#7d7e80', size: 'groot', slots: slots(4), notch: 180 },
+  { id: 'k-schuif', no: '509092', inBox: 14, kind: 'connector', name: 'klein blauw schuifstuk', color: '#0f62ad', size: 'klein', slots: slots(4), notch: 180 },
+  { id: 'c-oranje', no: '90902', inBox: 10, kind: 'connector', name: 'oranje recht stuk', color: '#ee6a1f', size: 'groot', slots: [0, 180] },
+  { id: 'c-paars', no: '909011', inBox: 10, kind: 'connector', name: 'paars eindstuk', color: '#3f2585', size: 'groot', slots: [0] },
+  { id: 'c-beige', no: '90900', inBox: 4, kind: 'connector', name: 'beige haakje', color: '#e2c48d', size: 'groot', slots: [0], peg: true },
+  { id: 'k-groen', no: '509012', inBox: 18, kind: 'connector', name: 'klein groen eindstuk', color: '#0b7f3a', size: 'klein', slots: [0] },
+  { id: 'k-paars', no: '509022', inBox: 12, kind: 'connector', name: 'klein paars recht stuk', color: '#3f2585', size: 'klein', slots: [0, 180] },
+  { id: 'k-haak', no: '509002', inBox: 3, kind: 'connector', name: 'lichtblauw haakje', color: '#1fa9dc', size: 'klein', slots: [0], peg: true },
 
   // joins a thick and a thin rod
   { id: 'klem', no: '531100', inBox: 5, kind: 'adapter', name: 'geel-groen klemmetje', color: '#d3de24', size: 'groot' },
@@ -46,6 +54,10 @@ const list: (Part & { inBox: number })[] = [
   { id: 'band', no: '91975', inBox: 4, kind: 'wheel', name: 'zwarte band', color: '#1d1d1f', size: 'groot' },
   { id: 'ring-blauw', no: '90994', inBox: 16, kind: 'spacer', name: 'blauw ringetje', color: '#1fa9dc', size: 'groot' },
   { id: 'ring-grijs', no: '91224', inBox: 6, kind: 'spacer', name: 'grijs busje', color: '#85868d', size: 'groot' },
+  { id: 'k-ring', no: '512242', inBox: 4, kind: 'spacer', name: 'klein grijsblauw busje', color: '#7f9fc4', size: 'klein' },
+  { id: 'k-ring-blauw', no: '530400', inBox: 6, kind: 'spacer', name: 'klein blauw busje', color: '#1a52b8', size: 'klein' },
+  { id: 'k-ring-wit', no: '530600', inBox: 7, kind: 'spacer', name: 'klein wit busje', color: '#eceee9', size: 'klein' },
+  { id: 'k-dop', no: '516400', inBox: 8, kind: 'cap', name: 'klein zwart dopje', color: '#2c2c2e', size: 'klein' },
   { id: 'dop', no: '848900', inBox: 10, kind: 'cap', name: 'zwart dopje', color: '#2c2c2e', size: 'groot' },
 ]
 

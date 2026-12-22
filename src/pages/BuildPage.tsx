@@ -1,10 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lazy, Suspense, useState } from 'react'
 import { ModelPicture } from '../components/ModelThumb'
-import { BUILDS, buildsFromBooks, OWN_CODE, type Build } from '../data/builds'
+import { BUILDS, buildsFromBooks, inBoxes, OWN_CODE, shortage, type Build } from '../data/builds'
 import { CATALOG } from '../data/catalog'
 import { MODELS_3D } from '../data/models3d'
-import { SET_12418 } from '../data/parts'
 import { addFromCatalog } from '../lib/books'
 import { db, setProgress, thumbId } from '../lib/db'
 import { partsFor } from '../lib/knex3d'
@@ -41,7 +40,8 @@ function Detail({ b }: { b: Build }) {
   const m3d = MODELS_3D.find((m) => m.id === b.m3d)
   // A model from another box: does ours have the parts? (We know the contents of one box.)
   const home = boxes?.includes(b.box) ? undefined : boxes?.find((c) => c === '12418')
-  const short = m3d && home ? partsFor(m3d).filter((x) => x.count > (SET_12418[x.part.id] ?? 0)).map((x) => `${x.count - (SET_12418[x.part.id] ?? 0)}× ${x.part.name}`) : []
+  const ok = inBoxes(b, boxes)
+  const short = m3d && home ? shortage(m3d).map((x) => `${x.count}× ${x.part.name}`) : []
   const count = m3d ? partsFor(m3d).reduce((n, x) => n + x.count, 0) : 0
   return (
     <article className="detail">
@@ -55,8 +55,8 @@ function Detail({ b }: { b: Build }) {
           {m3d && <> · {count} stukjes · {m3d.steps} stapjes</>}
         </p>
         {b.box && boxName(b.box) && (
-          <p className={'d-box' + (boxes?.includes(b.box) ? ' yes' : '')}>
-            {boxes?.includes(b.box) ? `✓ Te bouwen met jullie doos ${boxName(b.box)}` : `Je hebt de doos ${boxName(b.box)} (${b.box}) nodig`}
+          <p className={'d-box' + (ok ? ' yes' : '')}>
+            {ok ? `✓ Te bouwen met jullie doos ${boxName(home ?? b.box)}` : `Je hebt de doos ${boxName(b.box)} (${b.box}) nodig`}
           </p>
         )}
         {own && status !== 'gelukt' && <p className="tip small">Nog niet in het echt gebouwd: de maten zijn nagerekend, maar jullie zijn de eersten. Lukt het? Tik dan onderaan op Gelukt.</p>}

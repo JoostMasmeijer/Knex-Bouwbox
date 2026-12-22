@@ -14,6 +14,7 @@ export default function BuildStage({ model, step, names, className = '' }: { mod
     <div className={'bstage ' + className}>
       <Knex3D model={model} step={step} className="bstage-canvas" />
       {parts.length > 0 && <Tray key={step} parts={parts} names={names} />}
+      {parts.length === 0 && step >= 1 && step <= model.steps && <div className="tray"><p className="tray-join">Klik dit deel vast</p></div>}
     </div>
   )
 }

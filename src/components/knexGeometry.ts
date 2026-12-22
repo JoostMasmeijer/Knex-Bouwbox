@@ -1,9 +1,8 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { rodLength, type Part } from '../lib/knex3d'
-import { connectorWalls, DIMS, prongOffset, rodEnd, rodSection, type Bar, type Size } from '../lib/partShapes'
+import { AXLE_LENGTH, connectorWalls, DIMS, prongOffset, rodEnd, rodSection, type Bar, type Size } from '../lib/partShapes'
 
 // Meshes for K'NEX parts, with the proportions of partShapes.ts.
 // Flat connectors and the adapter: front along +z, slot 0 along +x.
@@ -20,8 +19,40 @@ const merge = (list: THREE.BufferGeometry[]) => {
   return out
 }
 
+/** A box with chamfered edges, shaded as if they were round: 44 triangles instead of 108. */
+function softBox(w: number, h: number, d: number, r: number): THREE.BufferGeometry {
+  const half = [w / 2, h / 2, d / 2], pos: number[] = [], nor: number[] = []
+  // Corner `s` (signs) as seen from the face along `axis`.
+  const put = (s: number[], axis: number) => {
+    for (let i = 0; i < 3; i++) pos.push(s[i] * (half[i] - (i === axis ? 0 : r)))
+    for (let i = 0; i < 3; i++) nor.push(i === axis ? s[i] : 0)
+  }
+  const tri = (list: [number[], number][]) => {
+    // Turn it the right way round: the normal must point away from the centre.
+    const at = list.map(([s, axis]) => new THREE.Vector3(...[0, 1, 2].map((i) => s[i] * (half[i] - (i === axis ? 0 : r))) as [number, number, number]))
+    const n = at[1].clone().sub(at[0]).cross(at[2].clone().sub(at[0]))
+    const out = list.reduce((v, [s, axis]) => v.setComponent(axis, v.getComponent(axis) + s[axis]), new THREE.Vector3())
+    for (const [s, axis] of n.dot(out) > 0 ? list : [list[0], list[2], list[1]]) put(s, axis)
+  }
+  const sign = (a: number, va: number, b: number, vb: number, c: number, vc: number) => { const s = [0, 0, 0]; s[a] = va; s[b] = vb; s[c] = vc; return s }
+  for (let a = 0; a < 3; a++) {
+    const b = (a + 1) % 3, c = (a + 2) % 3
+    for (const u of [-1, 1]) {
+      const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([v, x]) => sign(a, u, b, v, c, x))
+      tri([[q[0], a], [q[1], a], [q[2], a]]); tri([[q[0], a], [q[2], a], [q[3], a]])
+      for (const v of [-1, 1]) {
+        // The edge between faces a and b.
+        const lo = sign(a, u, b, v, c, -1), hi = sign(a, u, b, v, c, 1)
+        tri([[lo, a], [lo, b], [hi, b]]); tri([[lo, a], [hi, b], [hi, a]])
+      }
+    }
+  }
+  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) tri([[[x, y, z], 0], [[x, y, z], 1], [[x, y, z], 2]])
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
+}
+
 function wallBox({ x0, y0, x1, y1, wall }: Bar, h: number): THREE.BufferGeometry {
-  const g = new RoundedBoxGeometry(Math.hypot(x1 - x0, y1 - y0) + wall * 0.6, wall, h, 1, Math.min(wall, h) * 0.24)
+  const g = softBox(Math.hypot(x1 - x0, y1 - y0) + wall * 0.6, wall, h, Math.min(wall, h) * 0.24)
   g.rotateZ(Math.atan2(y1 - y0, x1 - x0))
   return g.translate((x0 + x1) / 2, (y0 + y1) / 2, 0)
 }
@@ -36,8 +67,9 @@ function tube(inner: number, outer: number, h: number, bevel = 0.008): THREE.Buf
 
 function connector(part: Part) {
   const d = DIMS[part.size]
-  const { bars, ring } = connectorWalls(part.slots ?? [0], part.size)
+  const { bars, ring } = connectorWalls(part.slots ?? [0], part.size, part.notch)
   const list = bars.map((b) => wallBox(b, d.t))
+  if (part.peg) list.push(new THREE.LatheGeometry(rodEnd(part.size, 1).map(([x, y]) => new THREE.Vector2(x, -y * 0.8)).reverse(), 20).rotateX(Math.PI / 2).translate(0, 0, d.t / 2 + rodEnd(part.size, 1).at(-1)![1] * 0.8))
   if (ring) list.push(tube(ring.inner, ring.outer, d.t).rotateX(Math.PI / 2))
   return merge(list)
 }
@@ -59,7 +91,7 @@ function adapter() {
 function rod(part: Part) {
   const L = rodLength(part)
   const ends: Size[] = [part.size, part.toSize ?? part.size]
-  const at = (s: Size): THREE.BufferGeometry => new THREE.LatheGeometry(rodEnd(s, L).map(([x, y]) => new THREE.Vector2(x, y)), 24)
+  const at = (s: Size): THREE.BufferGeometry => new THREE.LatheGeometry(rodEnd(s, L).map(([x, y]) => new THREE.Vector2(x, y)), 18)
   const endLen = (s: Size) => rodEnd(s, L).at(-1)![1]
   const [e0, e1] = ends.map(endLen)
   const list: THREE.BufferGeometry[] = [at(ends[0]), at(ends[1]).rotateX(Math.PI).translate(0, L, 0)]
@@ -96,12 +128,12 @@ function tyre() {
 }
 
 /** Black cap: a short tube, closed on top (+y) with a cross-shaped slit. */
-function cap() {
-  const list = [tube(0.085, 0.13, 0.27, 0.03).translate(0, 0, 0)]
+function cap(k: number, h: number) {
+  const list = [tube(0.085, 0.13, h / k, 0.03)]
   for (let i = 0; i < 4; i++) {
-    list.push(new THREE.CylinderGeometry(0.1, 0.105, 0.03, 8, 1, false, (i * Math.PI) / 2 + 0.2, Math.PI / 2 - 0.4).translate(0, 0.118, 0))
+    list.push(new THREE.CylinderGeometry(0.1, 0.105, 0.03, 8, 1, false, (i * Math.PI) / 2 + 0.2, Math.PI / 2 - 0.4).translate(0, h / k / 2 - 0.017, 0))
   }
-  return merge(list)
+  return merge(list).scale(k, k, k)
 }
 
 const cache = new Map<string, THREE.BufferGeometry>()
@@ -114,8 +146,9 @@ export function partGeometry(part: Part): THREE.BufferGeometry {
       : part.kind === 'adapter' ? adapter()
       : part.id === 'band' ? tyre()
       : part.kind === 'wheel' ? wheel()
-      : part.kind === 'cap' ? cap()
-      : part.id === 'ring-grijs' ? tube(0.09, 0.133, 0.26) : tube(0.09, 0.135, 0.07, 0.02)
+      : part.kind === 'cap' ? (part.size === 'klein' ? cap(0.65, AXLE_LENGTH['k-dop']) : cap(1, AXLE_LENGTH.dop))
+      : part.id === 'ring-blauw' ? tube(0.09, 0.135, 0.07, 0.02)
+      : part.size === 'klein' ? tube(0.056, 0.085, AXLE_LENGTH[part.id]) : tube(0.09, 0.133, AXLE_LENGTH[part.id])
     cache.set(part.id, g)
   }
   return g

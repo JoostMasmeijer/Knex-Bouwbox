@@ -24,12 +24,12 @@ describe('proportions, against the parts list in the booklet (page 2)', () => {
 describe('connector shape', () => {
   const connectors = Object.values(PARTS).filter((p) => p.kind === 'connector')
   it.each(connectors.map((p) => [p.id, p] as const))('%s: two prongs per slot, nothing sticks out', (_, p) => {
-    const { bars, ring } = connectorWalls(p.slots!, p.size)
+    const { bars, ring } = connectorWalls(p.slots!, p.size, p.notch)
     const { R } = DIMS[p.size]
     const prongs = bars.filter((b) => Math.hypot(b.x1, b.y1) > R * 0.97)
     expect(prongs).toHaveLength(p.slots!.length * 2)
     for (const b of bars) expect(Math.hypot(b.x1, b.y1)).toBeLessThan(R * 1.06)
-    expect(!!ring).toBe(p.slots!.length !== 7) // seven slots: a notch instead of a hole
+    expect(!!ring).toBe(p.notch === undefined) // a notch instead of a hole
   })
   it('rod ends and shaft', () => {
     for (const s of ['groot', 'klein'] as const) {
