@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { DIMS } from '../lib/partShapes'
 import type { Model3D, Part, Vec3 } from '../lib/knex3d'
 import { light, partGeometry, plastic } from './knexGeometry'
+import { has3D } from '../lib/webgl'
 import { buildPieces } from './Knex3D'
 
 // Still pictures made from the 3D parts: for the "take these" list (all to the
@@ -27,6 +28,7 @@ const parts = new Map<string, PartPicture>()
 export function partPicture(part: Part): PartPicture {
   const hit = parts.get(part.id)
   if (hit) return hit
+  if (!has3D()) return { url: '', w: 1, h: 0.6 }
   const { renderer, scene } = getStudio()
   const mesh = new THREE.Mesh(partGeometry(part), plastic(part.color))
   const holder = new THREE.Group()

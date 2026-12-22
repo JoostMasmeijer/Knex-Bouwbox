@@ -8,8 +8,9 @@ import { addFromCatalog } from '../lib/books'
 import { db, setProgress, thumbId } from '../lib/db'
 import { partsFor } from '../lib/knex3d'
 import { go } from '../lib/route'
-import { getAges, getBoxes, getKidList, sameModel, setAge, toggleKidList, useSetting } from '../lib/settings'
+import { getAges, getBoxes, getBusy, getKidList, sameModel, setAge, toggleKidList, useSetting } from '../lib/settings'
 import { useBookDoc } from '../lib/useBookDoc'
+import { has3D } from '../lib/webgl'
 
 const KidToggles = lazy(() => import('./Family').then((m) => ({ default: m.KidToggles })))
 const PartsNeeded = lazy(() => import('../components/PartsNeeded'))
@@ -35,7 +36,9 @@ function Detail({ b }: { b: Build }) {
   const openBook = async () => {
     const item = CATALOG.find((c) => 'cat-' + c.code === b.bookId)
     if (item) await addFromCatalog(item)
-    go({ name: 'book', id: b.bookId, page: b.page })
+    // Go on where you stopped, unless it is finished.
+    const at = status === 'gelukt' ? undefined : getBusy().find((x) => x.id === b.id && x.book)?.step
+    go({ name: 'book', id: b.bookId, page: at ?? b.page, part: b.part })
   }
   const m3d = MODELS_3D.find((m) => m.id === b.m3d)
   // A model from another box: does ours have the parts? (We know the contents of one box.)
@@ -62,7 +65,8 @@ function Detail({ b }: { b: Build }) {
         {own && status !== 'gelukt' && <p className="tip small">Nog niet in het echt gebouwd: de maten zijn nagerekend, maar jullie zijn de eersten. Lukt het? Tik dan onderaan op Gelukt.</p>}
         {short.length > 0 && <p className="tip small">Jullie doos {boxName(home!)} heeft hiervoor te weinig: {short.join(', ')}.</p>}
         <div className="actions">
-          {b.m3d
+          {b.m3d && !has3D() && <p className="tip small">Dit apparaat kan geen 3D laten zien.{!own && ' Bouwen kan wel uit het boekje.'}</p>}
+          {b.m3d && (own || has3D())
             ? <><a className="btn pri big" href={`#/3d/${b.m3d}`}>▶ Bouwen in 3D</a>{!own && <button className="btn big" onClick={openBook}>In het boekje</button>}</>
             : <button className="btn pri big" onClick={openBook}>▶ Bouwen</button>}
         </div>

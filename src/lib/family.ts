@@ -1,10 +1,11 @@
 import { CATALOG } from '../data/catalog'
 import { buildFor, OWN_CODE } from '../data/builds'
 import { addFromCatalog, catalogBookId } from './books'
-import { listKidModels, listKids, sendBuild, sendSave, type Kid, type KidModelRow } from './cloud'
+import { listKidModels, listKids, notifyBuild, sendBuild, sendSave, signOut, type Kid, type KidModelRow } from './cloud'
 import { db } from './db'
+import { has3D } from './webgl'
 import {
-  cachedKids, cachedRows, cacheKids, cacheRows, dropBuild, dropSave, pendingBuilds, pendingSaves, queueBuild, queueSave, withPending, type BuildReport,
+  cachedKids, cachedRows, cacheKids, cacheRows, clearFamilyCache, dropBuild, dropSave, pendingBuilds, pendingSaves, queueBuild, queueSave, withPending, type BuildReport,
 } from './familyCache'
 import { setKid, setKidModelSync, type KidTask } from './settings'
 
@@ -15,8 +16,15 @@ let sending: Promise<void> | undefined
 /** Sends saved progress and finished builds; what fails stays for next time. */
 export function flush(): Promise<void> {
   sending ??= (async () => {
-    for (const s of pendingSaves()) { if (await sendSave(s)) dropSave(s); else return }
-    for (const b of pendingBuilds()) { if (await sendBuild(b)) dropBuild(b.at); else return }
+    // Look at the queues again each time: the child goes on building while we send.
+    const failed = new Set<number>()
+    for (;;) {
+      const s = pendingSaves().find((x) => !failed.has(x.at))
+      const b = s ? undefined : pendingBuilds().find((x) => !failed.has(x.at))
+      if (s) { if (await sendSave(s)) dropSave(s); else failed.add(s.at) }
+      else if (b) { if (await sendBuild(b)) { dropBuild(b.at); await within(notifyBuild(b), 8000).catch(() => {}) } else failed.add(b.at) }
+      else return
+    }
   })().catch(() => {}).finally(() => { sending = undefined })
   return sending
 }
@@ -25,19 +33,30 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 // Child mode saves its place in the family's list.
 setKidModelSync((kidId, m) => {
-  queueSave({ kidId, bookId: m.bookId, page: m.page, part: m.part ?? 0, done: !!m.done, state: { pos: m.pos, step3d: m.step3d }, at: Date.now() })
+  queueSave({ kidId, bookId: m.bookId, page: m.page, part: m.part ?? 0, done: !!m.done, state: { pos: m.pos, stap3d: m.stap3d }, at: Date.now() })
   flush()
 })
-export function reportBuild(b: Omit<BuildReport, 'at'>) { queueBuild({ ...b, at: Date.now() }); flush() }
+export function reportBuild(b: Omit<BuildReport, 'at'>) { queueBuild({ ...b, id: crypto.randomUUID(), at: Date.now() }); flush() }
 
 export const toTask = (r: KidModelRow): KidTask => ({
   bookId: r.book_id, page: r.page, part: r.part || undefined, endPage: r.end_page, name: r.name,
-  pos: r.state?.pos, step3d: r.state?.step3d, done: r.done || undefined,
+  pos: r.state?.pos, stap3d: r.state?.stap3d, done: r.done || undefined,
 })
 
 /** The answer, or an error when it takes too long (a sleeping server just hangs). */
 const within = <T,>(p: Promise<T>, ms: number) =>
   Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error('te traag')), ms))])
+
+/** Logs out; false = there is progress that could not be sent and would be lost. */
+export async function logOut(force = false): Promise<boolean> {
+  if (!force) {
+    await within(flush(), 6000).catch(() => {})
+    if (pendingSaves().length || pendingBuilds().length) return false
+  }
+  await signOut()
+  clearFamilyCache()
+  return true
+}
 
 /** Children and their lists from the server; stored for when it is not there. */
 export async function loadFamily(ms = 8000): Promise<{ kids: Kid[]; rows: KidModelRow[] }> {
@@ -56,7 +75,7 @@ export const familyFromCache = () => {
 export async function ensureBooks(rows: { book_id: string; page: number; part?: number; book_code: string | null }[]): Promise<string[]> {
   const missing: string[] = []
   for (const r of rows) {
-    if (r.book_id === OWN_CODE || buildFor({ bookId: r.book_id, page: r.page, part: r.part })?.m3d) continue
+    if (r.book_id === OWN_CODE || (buildFor({ bookId: r.book_id, page: r.page, part: r.part })?.m3d && has3D())) continue
     if (await db.books.get(r.book_id)) continue
     const item = CATALOG.find((c) => catalogBookId(c.code) === r.book_id || (r.book_code && c.code === r.book_code))
     if (item) await addFromCatalog(item)

@@ -9,12 +9,13 @@ import { db, setProgress, thumbId } from '../lib/db'
 import { go } from '../lib/route'
 import { getBusy, setBusy } from '../lib/settings'
 import { useWakeLock } from '../lib/wakelock'
+import { has3D } from '../lib/webgl'
 
 /** Building a model in 3D, step by step; ends with the finished model to turn round. */
 export function Model3DPage({ id }: { id: string }) {
   const model = model3dById(id)
   const build = BUILDS.find((b) => b.m3d === id)
-  const [step, setStepState] = useState(() => Math.min(model?.steps ?? 1, getBusy().find((x) => x.id === build?.id)?.step ?? 1))
+  const [step, setStepState] = useState(() => Math.min(model?.steps ?? 1, getBusy().find((x) => x.id === build?.id && !x.book)?.step ?? 1))
   const setStep = (n: number) => { setStepState(n); if (build && model) setBusy(build.id, n > model.steps ? undefined : n) }
   useWakeLock()
   const status = useLiveQuery(() => (build ? db.progress.get(thumbId(build.bookId, build.page, build.part)) : undefined), [build?.id])?.status
@@ -25,6 +26,14 @@ export function Model3DPage({ id }: { id: string }) {
       <div className="reader-msg">
         <p>Dit model is er (nog) niet in 3D.</p>
         <button className="btn pri" onClick={() => go({ name: 'home' })}>Naar alle modellen</button>
+      </div>
+    )
+  }
+  if (!has3D()) {
+    return (
+      <div className="reader-msg">
+        <p>Dit apparaat kan geen 3D laten zien.</p>
+        <button className="btn pri" onClick={back}>Terug naar {build.dutch}</button>
       </div>
     )
   }

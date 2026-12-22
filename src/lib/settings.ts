@@ -15,8 +15,8 @@ export interface KidTask {
   name: string
   /** Where the child is: page and step on that page. */
   pos?: { page: number; frame: number }
-  /** Step in the 3D view, when the model has one. */
-  step3d?: number
+  /** Step in the 3D version. (Was `step3d` for the first, replaced models: that progress no longer fits.) */
+  stap3d?: number
   done?: boolean
 }
 
@@ -68,11 +68,12 @@ export const setBoxes = (codes: string[]) => write(KEYS.boxes, codes)
 /** Ages a parent changed, per build id. */
 export const getAges = stable<Record<string, number>>(KEYS.ages, {})
 export const setAge = (id: string, age: number) => write(KEYS.ages, { ...getAges(), [id]: age })
-/** Building in 3D outside child mode: where you were, newest first. */
-export const getBusy = stable<{ id: string; step: number }[]>('bouwbox.bezig', [])
-export function setBusy(id: string, step: number | undefined) {
-  const rest = getBusy().filter((x) => x.id !== id)
-  write('bouwbox.bezig', step && step > 1 ? [{ id, step }, ...rest].slice(0, 6) : rest)
+/** Models you are building outside child mode, newest first: the step in 3D, or (`book`) the page in the booklet. */
+export interface Busy { id: string; step: number; book?: true }
+export const getBusy = stable<Busy[]>('bouwbox.bezig', [])
+export function setBusy(id: string, step: number | undefined, book?: true) {
+  const rest = getBusy().filter((x) => x.id !== id || x.book !== book)
+  write('bouwbox.bezig', step && step > 1 ? [{ id, step, ...(book && { book }) }, ...rest].slice(0, 6) : rest)
 }
 /** Age filter on the start screen (0 = all). */
 export const getAgeFilter = (): number => read<number>(KEYS.age) ?? 0
@@ -114,7 +115,7 @@ export function updateKidModel(i: number, change: Partial<KidTask>) {
 
 /** Starts child mode with these models (one model: straight to building it). */
 export function startKid(models: KidTask[]) {
-  const clean = models.map(({ pos: _p, done: _d, step3d: _s, ...m }) => m)
+  const clean = models.map(({ pos: _p, done: _d, stap3d: _s, ...m }) => m)
   setKid({ models: clean, current: clean.length === 1 ? 0 : undefined })
 }
 

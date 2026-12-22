@@ -1,55 +1,30 @@
 # K'NEX Bouwbox
 
-Een web-app (PWA) voor K'NEX-bouwboekjes: zoek het boekje van je set, open het in de app,
-en lees het daarna ook zonder internet. De app onthoudt de bladzijde en vindt de modellen
-uit de inhoudsopgave, zodat je met één tik bij "de dinosaurus" bent.
+Een web-app (PWA) om met K'NEX te bouwen: zoek wat je wilt maken en bouw het stap voor stap,
+in 3D of uit het officiële boekje. Werkt daarna ook zonder internet.
 
-## Wat werkt (proefversie 0.3)
+## Wat het doet
 
-Nieuw in 0.3:
+- **Zoeken op wat je maakt** (dino, boot, reuzenrad) over alle boekjes heen, met filter op leeftijd,
+  thema en de dozen die je hebt. De leeftijden zijn eigen schattingen; per model aan te passen.
+- **Bouwen in 3D**: hooguit een handvol stukjes per stap, een pijl naar de plek, draaien en zoomen.
+  Losse delen (poot, kop, stoeltje) bouw je apart en klik je daarna vast.
+  Uit de boekjes: IJshoorntje, Vis, Kokospalm, Raket, T. rex, Reuzenrad en Zweefmolen.
+  Eigen kleine ontwerpen: dinosaurus, luchtballon, fotocamera, reuzenrad en draaimolen.
+- **Bouwen uit het boekje**: de app haalt de PDF één keer op en toont hem stap voor stap.
+  Een eigen PDF toevoegen kan ook. Er staan geen boekjes in deze repository.
+- **Gezin (Supabase)**: een lijstje per kind, een **kindertablet** die opent met *Wie gaat er bouwen?*,
+  en een seintje op de telefoon als een kind klaar is. Alleen lijstjes en voortgang gaan naar Supabase.
+  Valt het internet weg, dan bouwt het kind door en wordt alles later verstuurd.
+- **Kindermodus**: geen tekst nodig. Eruit: het slotje 3 tellen vasthouden en een rekensom.
 
-- **Kinderlijst**: zet meerdere modellen klaar (uit verschillende boekjes). Het kind kiest zelf
-  een grote fototegel; klaar = ster, begonnen = moersleutel. Start via "Voor de kinderen" op het
-  beginscherm. Eén model starten kan nog steeds direct.
-- **Hoe ging het?** Per model "Gelukt" of "Onderdelen tekort": in de modellenlijst, of in een balk
-  bij de laatste stap. Klaar in de kindermodus telt als gelukt. Beginscherm: plank "Gebouwd".
-- **Betere stappenherkenning** in de andere boekjes (labels "1 - 7", onderdelenaantallen,
-  eindfoto's): fouten in de stapvolgorde over 20 boekjes van 197 naar 24 (van ~1200 stappen).
-- **Huisstijl**: Bouwkoffer (geel en rood), gekozen na een proef met vier stijlen.
-- **Gezin (Supabase)**: een ouder logt in (⚙︎ → Gezin, e-mail + wachtwoord). Kinderen krijgen een profiel
-  (naam + dier) en een eigen lijstje; bij Modellen → **Kind** zet je een model op iemands lijstje.
-  Een tablet wordt de **kindertablet**: hij opent met *Wie gaat er bouwen?*. Eruit: slotje 3 tellen
-  vasthouden en een rekensom. Is een kind klaar, dan krijgt de telefoon van de ouder een **seintje**
-  (Web Push; op iPhone alleen als de Bouwbox op het beginscherm staat). Alleen welke modellen en de
-  voortgang gaan naar Supabase; de boekjes blijven op het apparaat.
-- **3D (proef)**: het IJshoorntje (35 Model Ultimate, blz. 4) is nagebouwd als echt 3D-model: rondom
-  draaien, zoomen, stap voor stap met de nieuwe onderdelen die invliegen, en per stap wat je moet pakken.
-  Knop **3D** in de lezer, of direct `#/3d/12418-ijshoorntje`. Modellen staan in `src/data/models3d.ts`
-  als verbindingsstukken en staven; `src/lib/knex3d.ts` controleert ze tegen de K'NEX-maten
-  (sleuven per 45°, staaflengtes per √2), zodat een fout nagebouwd model de test laat falen.
+## Een model in 3D toevoegen
 
-Nieuw in 0.2:
-
-- **Stappen-weergave** (standaard): de app zoekt de stappen op elke pagina en toont ze één voor één,
-  schermvullend. Eerst de foto van het model ("zo wordt het"), dan stap voor stap. "Pagina" toont
-  de hele pagina zoals in 0.1. Lukt het herkennen niet, dan valt de app terug op de hele pagina.
-- **Kindermodus**: een ouder zet één model klaar ("Modellen" → "Voor kind"). Het kind ziet alleen
-  dat model: grote foto, grote ▶, gekleurde blokjes als voortgang, een finishvlag en een
-  feestscherm. Geen tekst nodig, gemaakt voor kinderen vanaf 4 jaar. Terug: slotje 3 tellen vasthouden.
-- **Modellen met foto** en **Nederlandse namen** (Ferris Wheel → Reuzenrad); Engels staat eronder.
-
-Uit 0.1:
-
-- Catalogus met 21 officiële boekjes, zoeken op naam of setnummer.
-- Boekje openen: één keer ophalen bij Basic Fun, daarna offline (IndexedDB).
-- Lezer: vegen of ◀ ▶, knijpen om te zoomen, dubbeltik, scherm blijft aan.
-- Telefoon rechtop: elke liggende pagina in twee helften, schermvullend.
-- Bladwijzer per boekje; "Verder bouwen" op het beginscherm.
-- Modellenlijst uit de inhoudsopgave (werkt bij 10 van de 20 boekjes; de rest heeft er geen).
-- Eigen PDF toevoegen, of een link plakken.
-- Opslag-check: is de app geïnstalleerd, blijft de opslag bewaard, hoeveel ruimte.
-
-Nog niet: sets en import uit het prototype, sync tussen apparaten, eigen modellen invoeren.
+Onderdelen: `src/data/parts.ts` (maten in `src/lib/partShapes.ts`, gemeten in de boekjes).
+Modellen: `src/data/models3d.ts`, met de `Builder`. `validate` in `src/lib/knex3d.ts` controleert
+staaflengtes, sleuven, losse stukken en de inhoud van de doos; een fout model laat de test falen.
+Zet daarna de leeftijd in `AGE_3D` (`src/data/builds.ts`) en maak de plaatjes met
+`node scripts/pictures.mjs`. De 3D-modellen zijn nagerekend, niet in het echt nagebouwd.
 
 ## Lokaal draaien
 
@@ -74,9 +49,9 @@ GitHub Pages is gratis voor openbare repositories. In deze code staat geen perso
 ## Testen op de iPhone
 
 1. Open het adres in **Safari** → deel-knop → **Zet op beginscherm**.
-2. Open de app vanaf het beginscherm, ga naar Zoeken, open een boekje.
+2. Open de app vanaf het beginscherm, kies een model en open het boekje.
 3. Zet de iPhone in vliegtuigmodus, sluit de app helemaal en open hem opnieuw: het boekje moet openen.
-4. Kijk bij ⚙︎ (Opslag-check) of "Op het beginscherm" en "Opslag blijvend" groen zijn.
+4. Kijk bij ⚙︎ onder Hulp of "Op het beginscherm" en "Opslag blijvend" groen zijn.
 
 ## Supabase (gezin, lijstjes, seintjes)
 
@@ -87,4 +62,5 @@ Supabase secret.
 - Database: `supabase/migrations/` · Edge Function: `supabase/functions/notify`
 - Workflow **Keep Supabase awake**: twee keer per week een ping, zodat het gratis project niet pauzeert.
 - Workflow **Backend (Supabase)**: rolt database en functie uit zodra `SUPABASE_ACCESS_TOKEN` (en voor de
-  database `SUPABASE_DB_PASSWORD`) als GitHub-secret staan. Zonder die secrets slaat hij zichzelf over.
+  database `SUPABASE_DB_PASSWORD`) als GitHub-secret staan. Zonder token slaat hij zichzelf over; met token maar
+  zonder databasewachtwoord wordt hij rood, want dan moet je nieuwe migraties zelf uitvoeren.

@@ -28,7 +28,7 @@ export function App() {
   // The children's tablet opens on "Wie gaat er bouwen?".
   if (tablet) return <Suspense fallback={<div className="kid" />}><KidPicker /></Suspense>
   if (route.name === 'book') {
-    return <Suspense fallback={<div className="reader-msg"><p>Boekje openen…</p></div>}><Reader key={route.id} id={route.id} startPage={route.page} /></Suspense>
+    return <Suspense fallback={<div className="reader-msg"><p>Boekje openen…</p></div>}><Reader key={[route.id, route.part ?? 0].join()} id={route.id} startPage={route.page} startPart={route.part} /></Suspense>
   }
   if (route.name === 'model3d') {
     return <Suspense fallback={<div className="reader-msg"><p>3D laden…</p></div>}><Model3DPage key={route.id} id={route.id} /></Suspense>

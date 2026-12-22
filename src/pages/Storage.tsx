@@ -55,11 +55,11 @@ export function Storage() {
           <Row ok={check.installed} label="Op het beginscherm gezet"
             help={check.installed ? 'De app draait als eigen app.' : 'In Safari: deel-knop → "Zet op beginscherm". Alleen dan bewaart iOS de boekjes voor lange tijd.'} />
           <Row ok={check.persisted} label="Opslag blijvend"
-            help={check.persisted ? 'Het apparaat ruimt de boekjes niet zomaar op.' : 'Nog niet toegezegd. iOS geeft dit vooral aan apps op het beginscherm.'} />
+            help={check.persisted ? 'Het apparaat ruimt de boekjes niet zomaar op.' : 'Nog niet gelukt. Een iPhone of iPad doet dit vooral voor apps op het beginscherm.'} />
           <Row ok={check.quota ? check.quota > 500 * 1024 * 1024 : undefined} label="Ruimte"
             help={check.quota ? `${mb(check.usage)} gebruikt van ongeveer ${mb(check.quota)}` : 'Niet te meten op dit apparaat.'} />
           <Row ok={check.wakeLock} label="Scherm blijft aan"
-            help={check.wakeLock ? 'Werkt tijdens het lezen.' : 'Niet ondersteund. Op iPhone/iPad: werk iOS bij naar 18.4 of nieuwer.'} />
+            help={check.wakeLock ? 'Werkt tijdens het lezen.' : 'Kan niet op dit apparaat. Heb je een iPhone of iPad? Werk iOS dan bij naar 18.4 of nieuwer.'} />
           <Row ok={check.online} label="Internet" help={check.online ? 'Online' : 'Offline: bewaarde boekjes werken gewoon.'} />
         </ul>
       )}

@@ -44,3 +44,9 @@ jobs:
       - if: steps.check.outputs.skip != 'true'
         name: Edge Functions
         run: supabase functions deploy --project-ref "$PROJECT_REF" --use-api --yes
+      - if: steps.check.outputs.skip != 'true' && env.SUPABASE_DB_PASSWORD == ''
+        # The app needs the newest tables: a skipped migration must not look like a success.
+        name: Migrations were skipped
+        run: |
+          echo "::error::SUPABASE_DB_PASSWORD not set: apply new files in supabase/migrations by hand, or add the secret."
+          exit 1

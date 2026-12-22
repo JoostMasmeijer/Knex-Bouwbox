@@ -12,7 +12,7 @@ function read<T>(k: string, empty: T): T {
 const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* full: only a cache */ } }
 
 export interface Save { kidId: string; bookId: string; page: number; part: number; done: boolean; state: KidModelRow['state']; at: number }
-export interface BuildReport { kid: { id: string; name: string }; bookId: string; page: number; part: number; name: string; dutch: string; status: 'gelukt' | 'tekort'; at: number }
+export interface BuildReport { /** Made here, so sending twice counts once. */ id?: string; kid: { id: string; name: string }; bookId: string; page: number; part: number; name: string; dutch: string; status: 'gelukt' | 'tekort'; at: number }
 
 export const cachedKids = () => read<Kid[] | undefined>(KEY.kids, undefined)
 export const cacheKids = (l: Kid[]) => write(KEY.kids, l)
@@ -23,8 +23,10 @@ const saveKey = (s: { kidId: string; bookId: string; page: number; part: number 
 export const pendingSaves = () => Object.values(read<Record<string, Save>>(KEY.saves, {}))
 /** Only the newest state per model has to be sent. */
 export function queueSave(s: Save) { write(KEY.saves, { ...read(KEY.saves, {}), [saveKey(s)]: s }) }
-/** Sent: remove it, unless the child went on in the meantime. */
+/** Sent: keep it in the lists on this device and remove it, unless the child went on in the meantime. */
 export function dropSave(s: Save) {
+  const rows = cachedRows()
+  if (rows) cacheRows(withPending(rows, [s]))
   const all = read<Record<string, Save>>(KEY.saves, {})
   if (all[saveKey(s)]?.at !== s.at) return
   delete all[saveKey(s)]

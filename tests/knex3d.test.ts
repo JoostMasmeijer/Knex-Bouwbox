@@ -75,7 +75,8 @@ describe('3D models', () => {
   it('finds the 3D model for a booklet page', () => {
     expect(models3dFor('12418', 4).map((m) => m.name)).toContain('Ice Cream Cone')
     expect(models3dFor('12418', 4).map((m) => m.name)).toContain('Fish')
-    expect(models3dFor('12418', 8, 9).map((m) => m.name)).toEqual([])
+    expect(models3dFor('12418', 8, 9).map((m) => m.name)).toEqual(['Rocket Ship'])
+    expect(models3dFor('12418', 6, 7)).toEqual([])
     expect(models3dFor('12418', 5).map((m) => m.name)).toEqual(['Coconut Tree'])
     expect(models3dFor(undefined, 4)).toEqual([])
   })

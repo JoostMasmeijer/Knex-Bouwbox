@@ -344,6 +344,71 @@ function ferrisWheel(): Model3D {
   return b.model({ id: '12418-reuzenrad', name: 'Ferris Wheel', code: '12418', page: 12, view: [0.62, 0.3, 0.72] })
 }
 
+/** Rocket ship (pages 8-9): a cart on wheels, four fins, four arms and a nose. */
+function rocketShip(): Model3D {
+  const b = new Builder()
+  const L = AXLE_LENGTH, g = DIMS.groot, k = DIMS.klein
+  const DOWN: Vec3 = [0, -1, 0], out = (v: Vec3) => scale(v, -1)
+  // The cart. Fins and wheels point to the corners, the arms in between.
+  const corners: Vec3[] = [[-H, 0, -H], [H, 0, -H], [-H, 0, H], [H, 0, H]]
+  b.next().c('plaat', 'c-wit', p(0, 0), { normal: UP, dir: X })
+  corners.forEach((c, i) => {
+    if (i === 2) b.next()
+    b.r('groen', 'plaat', 'hoek' + i).c('hoek' + i, 'c-blauw', c, { normal: UP, dir: notchTo(UP, [Math.sign(c[0]), 0, 0]) })
+  })
+  b.next().r('wit', 'hoek0', 'hoek1').r('wit', 'hoek2', 'hoek3')
+  corners.forEach((c, i) => {
+    const o = scale(c, 1 + g.clip), low = -0.56
+    const seat = (y: number) => add(o, p(0, y))
+    b.next().r('wit', seat(low), seat(low + rodLength(LIB.wit))).on('wiel' + i, 'wiel', seat(-g.t / 2 - L.wiel / 2), UP)
+      .on('wielring' + i, 'ring-blauw', seat(-g.t / 2 - L.wiel - L['ring-blauw'] / 2), UP).on('wieldop' + i, 'dop', seat(-g.t / 2 - L.wiel - L['ring-blauw'] - L.dop / 2), DOWN)
+  })
+  const y0 = g.t / 2 + L['ring-grijs'] + k.t / 2 // height of the lower black star
+  b.next().r('limoen', p(0, -0.385), p(0, -0.385 + rodLength(LIB.limoen))).on('ring0', 'ring-blauw', p(0, -g.t / 2 - L['ring-blauw'] / 2), UP).on('dop0', 'dop', p(0, -g.t / 2 - L['ring-blauw'] - L.dop / 2), DOWN)
+  b.next().on('bus0', 'ring-grijs', p(0, g.t / 2 + L['ring-grijs'] / 2), UP).c('laag', 'k-zwart', p(0, y0), { normal: UP, dir: X }).on('dop1', 'k-dop', p(0, y0 + k.t / 2 + L['k-dop'] / 2), UP)
+
+  // A star of two grey pieces slid together, for rods in both fin directions.
+  const [d1, d2] = [norm(corners[3]), norm(corners[1])]
+  const cross2 = (id: string, y: number) => {
+    const n1 = cross(d1, UP), n2 = cross(d2, UP)
+    b.c(id, 'k-grijs', p(0, y0 + y), { normal: n1, dir: notchTo(n1, DOWN) }).c(id + 'b', 'k-grijs', p(0, y0 + y), { normal: n2, dir: notchTo(n2, UP) })
+  }
+  // The piece of a cross that lies in the plane of fin i.
+  const half = (id: string, i: number) => (i === 0 || i === 3 ? id : id + 'b')
+  for (const i of [0, 1, 2, 3]) {
+    const d = norm(corners[i]), at = (r: number, y: number) => add(p(0, y0 + y), scale(d, r)), n = 'vin' + i
+    const v = (r: number, y: number): Vec3 => norm(add(scale(d, r), p(0, y)))
+    b.section(n, () => {
+      if (i === 0) {
+        b.next(); cross2('kern', 1); b.r('i-grijs', 'kern', p(0, y0 + 1 + k.tip + rodLength(LIB['i-grijs']))).c('hoog', 'k-zwart', p(0, y0 + 2), { normal: UP, dir: X })
+      }
+      b.next().c(n + 'm', 'k-zwart', at(1, 1), { normal: cross(d, UP), dir: d }).r('i-geel', n + 'm', n + 'o').fan(n + 'o', 'k-geel', at(1, 0), UP, out(d))
+        .r('i-geel', n + 'o', 'laag').r('i-grijs', n + 'o', half('kern', i))
+      b.next().r('i-geel', n + 'm', n + 'r').fan(n + 'r', 'k-rood', at(1, 2), v(-1, 1), v(-1, -1)).r('i-geel', n + 'r', 'hoog').r('i-geel', n + 'm', half('kern', i))
+      b.next().r('i-geel', n + 'm', n + 's').fan(n + 's', 'k-rood', at(2, 1), UP, out(d)).r('i-grijs', n + 'r', n + 's')
+      b.next().r('i-geel', n + 's', n + 'v').fan(n + 'v', 'k-geel', at(2, 0), v(-1, 1), UP).r('i-grijs', n + 'v', n + 'm')
+        .r('i-geel', n + 'v', add(at(2, 0), scale(v(1, 1), k.tip + rodLength(LIB['i-geel']))))
+    })
+  }
+  for (const [i, d] of ([[-1, 0, 0], [0, 0, -1], [1, 0, 0], [0, 0, 1]] as Vec3[]).entries()) {
+    const at = (r: number, y: number) => add(p(0, y0 + y), scale(d, r)), n = 'arm' + i
+    b.section(n, () => {
+      b.next().r('i-geel', n + 'a', 'laag').fan(n + 'a', 'k-schuif', at(1, 0), out(d), UP).r('limoen', n + 'b', n + 'a').fan(n + 'b', 'c-geel', at(1, R2), UP, out(d))
+      b.next().r('groen', n + 'b', n + 'c').fan(n + 'c', 'c-groen', at(1, 1 + R2), DOWN, out(d)).r('groen', n + 'c', 'kroon')
+      if (!i) b.c('kroon', 'c-wit', p(0, y0 + 1 + R2), { normal: UP, dir: X })
+    })
+  }
+  b.section('neus', () => {
+    b.next(); cross2('punt', 3 + R2)
+    for (const i of [0, 1, 2, 3]) {
+      const d = norm(corners[i]), at = (r: number, y: number) => add(p(0, y0 + y), scale(d, r)), n = 'neus' + i
+      b.next().r('i-zwart', half('punt', i), n + 'h').fan(n + 'h', 'k-lichtgrijs', at(0.5, 2.5 + R2), DOWN, out(d)).r('i-grijs', n + 'h', n + 'l')
+        .fan(n + 'l', 'k-lichtgrijs', at(0.5, 2.5), UP, d).r('i-zwart', n + 'l', `vin${i}r`)
+    }
+  })
+  return b.model({ id: '12418-raket', name: 'Rocket Ship', code: '12418', page: 8, view: [0.35, 0.28, 0.9] })
+}
+
 /** Swing ride (booklet 16511, pages 14-15). Every part of it is also in box 12418. */
 function swingRide(): Model3D {
   const b = new Builder()
@@ -539,7 +604,7 @@ function carousel(): Model3D {
   return b.model({ ...OWN, id: 'draaimolen', name: 'Little Merry-Go-Round', page: 5, view: [0.4, 0.34, 0.85] })
 }
 
-export const MODELS_3D: Model3D[] = [iceCreamCone(), fish(), coconutTree(), tyrannosaurus(), ferrisWheel(), swingRide(), dinosaur(), balloon(), camera(), smallFerrisWheel(), carousel()]
+export const MODELS_3D: Model3D[] = [iceCreamCone(), fish(), coconutTree(), rocketShip(), tyrannosaurus(), ferrisWheel(), swingRide(), dinosaur(), balloon(), camera(), smallFerrisWheel(), carousel()]
 
 export const model3dById = (id: string) => MODELS_3D.find((m) => m.id === id)
 

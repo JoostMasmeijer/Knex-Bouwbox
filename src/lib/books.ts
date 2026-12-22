@@ -1,8 +1,20 @@
 import type { CatalogItem } from '../data/catalog'
 import { askPersistent, db, newId, saveFile, type Book } from './db'
 import { downloadPdf } from './download'
+import { getBoxes, setBoxes } from './settings'
 
 export const catalogBookId = (code: string) => 'cat-' + code
+
+/** Once, for who used the app before boxes could be chosen: the booklets opened then are their boxes. */
+export async function adoptBoxes() {
+  try {
+    if (localStorage.getItem('bouwbox.dozen.overgenomen')) return
+    localStorage.setItem('bouwbox.dozen.overgenomen', '1')
+    if (getBoxes()) return
+    const codes = (await db.books.toArray()).filter((b) => b.id.startsWith('cat-') && b.openedAt).map((b) => b.code!)
+    if (codes.length) setBoxes([...new Set(codes)])
+  } catch { /* they can still choose them under Dozen */ }
+}
 
 /** Adds a catalogue booklet to "Mijn boekjes" (once) and returns its id. */
 export async function addFromCatalog(item: CatalogItem): Promise<string> {

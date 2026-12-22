@@ -234,6 +234,8 @@ main { max-width: 1100px; margin: 0 auto; padding: 18px max(4vw, 14px) calc(env(
 .steps-next { width: min(30vw, 150px); background: var(--red); color: #fff; }
 .steps-mid { flex: 1; position: relative; display: grid; gap: 4px; justify-items: center; }
 .steps-bar { width: 100%; display: flex; gap: 2px; height: 14px; }
+.steps-bar.long { background: var(--line); border-radius: 7px; overflow: hidden; }
+.steps-bar.long b { background: var(--blue); border-right: 5px solid var(--yellow); transition: width .2s; }
 .steps-bar i { flex: 1; background: var(--line); }
 .steps-bar i:first-child { border-radius: 7px 0 0 7px; } .steps-bar i:last-child { border-radius: 0 7px 7px 0; }
 .steps-bar i.done { background: var(--blue); } .steps-bar i.now { background: var(--yellow); }

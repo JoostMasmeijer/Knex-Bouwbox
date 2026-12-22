@@ -1,6 +1,6 @@
 import { createClient, type Session } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
-import { clearFamilyCache, type BuildReport, type Save } from './familyCache'
+import type { BuildReport, Save } from './familyCache'
 
 // The family part: parent login, children's profiles and lists, finished builds
 // and a "seintje" to the parent's phone. Only which models and progress go to
@@ -20,7 +20,7 @@ export interface Kid { id: string; name: string; animal: string; position: numbe
 export interface KidModelRow {
   id: string; kid_id: string; book_id: string; book_code: string | null
   page: number; end_page: number; part?: number; name: string; position: number; done: boolean
-  state: { pos?: { page: number; frame: number }; step3d?: number }
+  state: { pos?: { page: number; frame: number }; stap3d?: number }
 }
 
 export const ANIMALS = ['🦊', '🐻', '🐼', '🐸', '🦁', '🐰', '🐶', '🐱', '🦄', '🐧', '🐯', '🐵']
@@ -75,7 +75,7 @@ export const resetPassword = async (email: string) => {
   check(await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }))
 }
 export const setPassword = async (password: string) => { check(await supabase.auth.updateUser({ password })); doneRecovering() }
-export const signOut = async () => { clearFamilyCache(); await supabase.auth.signOut() }
+export const signOut = async () => { check({ data: null, ...(await supabase.auth.signOut({ scope: 'local' })) }) }
 
 // ---- children ----
 export async function listKids(): Promise<Kid[]> {
@@ -121,15 +121,20 @@ export async function countBuilds(): Promise<Record<string, number>> {
   return out
 }
 
-/** A child finished (or misses parts): store it and tell the parent's phones. False = try later. */
+/** A child finished (or misses parts): store it. False = try later. */
 export async function sendBuild(b: BuildReport): Promise<boolean> {
-  const { error } = await supabase.from('builds').insert({ kid_id: b.kid.id, book_id: b.bookId, page: b.page, part: b.part, name: b.name, status: b.status, at: new Date(b.at).toISOString() })
-  // 23503: the child was removed in the meantime; nothing to store any more.
+  const { error } = await supabase.from('builds').insert({ ...(b.id && { id: b.id }), kid_id: b.kid.id, book_id: b.bookId, page: b.page, part: b.part, name: b.name, status: b.status, at: new Date(b.at).toISOString() })
+  // 23505: it did arrive last time. 23503: the child was removed in the meantime; nothing to store any more.
+  if (error?.code === '23505') return true
   if (error) { console.warn('build', error.message); return ['23503', '42501'].includes(error.code) && !!current }
+  return true
+}
+
+/** A message on the parent's phones. */
+export async function notifyBuild(b: BuildReport) {
   const reg = await navigator.serviceWorker?.getRegistration().catch(() => undefined)
   const own = await reg?.pushManager?.getSubscription().catch(() => null)
-  await supabase.functions.invoke('notify', { body: { kid: b.kid.name, model: b.dutch, status: b.status, exclude: own?.endpoint } }).catch(() => {})
-  return true
+  await supabase.functions.invoke('notify', { body: { kid: b.kid.name, model: b.dutch, status: b.status, exclude: own?.endpoint } })
 }
 
 // ---- seintjes (Web Push) ----

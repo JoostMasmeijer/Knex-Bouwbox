@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { buildFor } from '../data/builds'
 import { toDutch } from '../data/names-nl'
 import {
   addKid, ANIMALS, cloudConfigured, countBuilds, disablePush, enablePush, listKidModels, listKids, pushState, removeKid,
-  recovering, resetPassword, setOnList, setPassword, signIn, signOut, signUp, testPush, useSession, type Kid, type KidModelRow, type ModelRef, type PushState,
+  recovering, resetPassword, setOnList, setPassword, signIn, signUp, testPush, useSession, type Kid, type KidModelRow, type ModelRef, type PushState,
 } from '../lib/cloud'
-import { familyFromCache, loadFamily, startForKid } from '../lib/family'
+import { familyFromCache, loadFamily, logOut, startForKid } from '../lib/family'
 import { setTablet } from '../lib/settings'
 
 // "Gezin": a parent logs in; children get a profile (name + animal) and their
@@ -116,9 +116,19 @@ function Family({ email }: { email: string }) {
       <p className="mute">Maak van dit apparaat de tablet van de kinderen. Hij opent dan met <b>Wie gaat er bouwen?</b> en toont alleen hun lijstjes. Eruit: het slotje 3 tellen vasthouden en een rekensom maken.</p>
       <button className="btn" disabled={!kids?.length} onClick={() => setTablet(true)}>Dit is de kindertablet</button>
 
-      <p className="mute small account">Ingelogd als {email} · <button className="linkbtn" onClick={() => signOut()}>Uitloggen</button></p>
+      <p className="mute small account">Ingelogd als {email} · <LogOut /></p>
     </>
   )
+}
+
+function LogOut() {
+  const [state, setState] = useState<'' | 'busy' | 'unsent' | 'failed'>('')
+  const out = async (force = false) => {
+    setState('busy')
+    try { setState((await logOut(force)) ? '' : 'unsent') } catch { setState('failed') }
+  }
+  if (state === 'unsent') return <>Er staat nog voortgang op dit apparaat die niet verstuurd is. <button className="linkbtn" onClick={() => out(true)}>Toch uitloggen</button> · <button className="linkbtn" onClick={() => setState('')}>Blijf ingelogd</button></>
+  return <><button className="linkbtn" disabled={state === 'busy'} onClick={() => out()}>{state === 'busy' ? 'Even wachten…' : 'Uitloggen'}</button>{state === 'failed' && ' Dat lukte niet. Is er internet?'}</>
 }
 
 function PushRow() {
@@ -155,15 +165,19 @@ export function KidToggles({ model, fallback }: { model: ModelRef; fallback: Rea
   const mine = (rows: KidModelRow[]) => new Set(rows.filter((m) => m.book_id === model.bookId && m.page === model.page && (m.part ?? 0) === (model.part ?? 0)).map((m) => m.kid_id))
   const [on, setOn] = useState<Set<string>>(() => mine(familyFromCache()?.rows ?? []))
   const [error, setError] = useState('')
+  const edits = useRef(0)
   useEffect(() => {
     if (!session) return
-    loadFamily().then((f) => { setKids(f.kids); setOn(mine(f.rows)) }).catch(() => setError('Geen verbinding met jullie lijstjes. Probeer het zo nog eens.'))
+    const before = edits.current
+    // An answer from before the last tap must not undo that tap.
+    loadFamily().then((f) => { setKids(f.kids); if (edits.current === before) setOn(mine(f.rows)) }).catch(() => setError('Geen verbinding met jullie lijstjes. Probeer het zo nog eens.'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, model.bookId, model.page, model.part])
   if (session === null || (kids && !kids.length)) return <>{fallback}</>
   const toggle = async (k: Kid) => {
     const now = !on.has(k.id)
     const set = (v: boolean) => setOn((s) => { const n = new Set(s); if (v) n.add(k.id); else n.delete(k.id); return n })
+    edits.current++
     set(now); setError('')
     try { await setOnList(k.id, model, now, Math.floor(Date.now() / 1000)); loadFamily().catch(() => {}) } catch (e) { set(!now); setError((e as Error).message) }
   }
@@ -182,16 +196,20 @@ export function KidToggles({ model, fallback }: { model: ModelRef; fallback: Rea
 }
 
 /** On the start screen: one row per child, with what is ready and a start button. */
-export function KidsRow() {
+export function KidsRow({ fallback }: { fallback: React.ReactNode }) {
   const session = useSession()
   const [f, setF] = useState(familyFromCache)
   const [busy, setBusy] = useState('')
   const [note, setNote] = useState('')
   useEffect(() => { if (session) loadFamily().then(setF).catch(() => {}) }, [session])
-  if (!f?.kids.length) return null
+  // Logged out, or no children yet: the list of this device.
+  if (session === null || !f?.kids.length) return <>{fallback}</>
   const start = async (k: Kid) => {
-    setBusy(k.id)
-    try { await startForKid(k) } catch { setNote('Geen verbinding. Probeer het zo nog eens.') } finally { setBusy('') }
+    setBusy(k.id); setNote('')
+    try {
+      const r = await startForKid(k)
+      if (!r.started) setNote(`De modellen van ${k.name} komen uit een eigen boekje dat alleen op een ander apparaat staat.`)
+    } catch { setNote('Geen verbinding. Probeer het zo nog eens.') } finally { setBusy('') }
   }
   return (
     <section className="forkids" aria-label="Voor de kinderen">

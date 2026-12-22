@@ -2,10 +2,12 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { FrameViewer, type FrameInfo, type FrameViewerHandle } from '../components/FrameViewer'
 import { ensureThumb, ModelPicture } from '../components/ModelThumb'
 import { Steps } from '../components/Steps'
-import { buildFor } from '../data/builds'
+import { buildFor, OWN_CODE } from '../data/builds'
+import { CATALOG } from '../data/catalog'
 import { model3dById } from '../data/models3d'
 import { toDutch } from '../data/names-nl'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { addFromCatalog, catalogBookId } from '../lib/books'
 import { db, setProgress, thumbId } from '../lib/db'
 import { go } from '../lib/route'
 import { useSession, type Kid } from '../lib/cloud'
@@ -14,6 +16,7 @@ import type { Model3D } from '../lib/knex3d'
 import { getKid, getTablet, setKid, setTablet, updateKidModel, type KidSession, type KidTask } from '../lib/settings'
 import { useBookDoc } from '../lib/useBookDoc'
 import { useWakeLock } from '../lib/wakelock'
+import { has3D } from '../lib/webgl'
 
 // Child mode: only the models a parent chose. Made for children from 4 years:
 // no reading needed, very large buttons, nothing that deletes or leaves.
@@ -114,7 +117,7 @@ function KidChooser({ session, lock }: { session: KidSession; lock: React.ReactN
                 : <span className="kid-spinner small" aria-label="Even laden" />} />
             <span className="kid-tile-name">{nameOf(m)}</span>
             {m.done && <span className="kid-tile-star" aria-hidden="true">⭐</span>}
-            {!m.done && (m.pos || (m.step3d ?? 1) > 1) && <span className="kid-tile-busy" aria-hidden="true">🔧</span>}
+            {!m.done && (m.pos || (m.stap3d ?? 1) > 1) && <span className="kid-tile-busy" aria-hidden="true">🔧</span>}
           </button>
         ))}
       </div>
@@ -146,24 +149,24 @@ interface BuildProps { index: number; task: KidTask; kid?: KidSession['kid']; lo
 
 function KidBuild(p: BuildProps) {
   const m3d = model3dById(buildFor(p.task)?.m3d ?? '')
-  return m3d ? <KidBuild3D {...p} model={m3d} /> : <KidBuildBook {...p} />
+  return m3d && (has3D() || p.task.bookId === OWN_CODE) ? <KidBuild3D {...p} model={m3d} /> : <KidBuildBook {...p} />
 }
 
 /** Finished: remember it here, and tell the family (a seintje on the parent's phone). */
 function finishTask(index: number, task: KidTask, kid: KidSession['kid']) {
-  updateKidModel(index, { done: true, pos: undefined, step3d: undefined })
+  updateKidModel(index, { done: true, pos: undefined, stap3d: undefined })
   setProgress(task.bookId, task.page, task.name, 'gelukt', task.part)
   if (kid && !task.done) reportBuild({ kid: { id: kid.id, name: kid.name }, bookId: task.bookId, page: task.page, part: task.part ?? 0, name: task.name, dutch: nameOf(task), status: 'gelukt' })
 }
 
 /** Building in 3D. Needs no booklet, so it always works without internet. */
 function KidBuild3D({ index, task, kid, lock, onHome, model }: BuildProps & { model: Model3D }) {
-  const [step, setStepState] = useState(() => Math.min(task.step3d ?? 1, model.steps))
+  const [step, setStepState] = useState(() => Math.min(task.stap3d ?? 1, model.steps))
   const [screen, setScreen] = useState<'start' | 'build' | 'done'>(task.done ? 'done' : step > 1 ? 'build' : 'start')
-  const setStep = (n: number) => { setStepState(n); updateKidModel(index, { step3d: n }) }
+  const setStep = (n: number) => { setStepState(n); updateKidModel(index, { stap3d: n }) }
   const picture = (cls: string) => <ModelPicture model={task} className={cls} />
   const finish = () => { finishTask(index, task, kid); setScreen('done') }
-  const restart = () => { updateKidModel(index, { done: false, step3d: undefined }); setStepState(1); setScreen('start') }
+  const restart = () => { updateKidModel(index, { done: false, stap3d: undefined }); setStepState(1); setScreen('start') }
   return (
     <div className={'kid-screen kid-' + screen}>
       <header className="kid-top">
@@ -180,12 +183,14 @@ function KidBuild3D({ index, task, kid, lock, onHome, model }: BuildProps & { mo
         </div>
       )}
       {screen === 'build' && <>
-        <div className="kid-stage"><Suspense fallback={<Spinner />}><BuildStage model={model} step={step} className="grow" /></Suspense></div>
+        <div className="kid-stage">{has3D()
+          ? <Suspense fallback={<Spinner />}><BuildStage model={model} step={step} className="grow" /></Suspense>
+          : <div className="kid-center"><div className="kid-big-emoji" aria-hidden="true">🙈</div><p className="kid-parent-note">Dit apparaat kan geen 3D laten zien. Vraag papa of mama.</p></div>}</div>
         <Steps at={step} total={model.steps} onGo={setStep} onEnd={finish} />
       </>}
       {screen === 'done' && (
         <Done name={nameOf(task)} onAgain={restart} onHome={onHome}>
-          <Suspense fallback={picture('kid-hero')}><BuildStage model={model} step={model.steps + 1} className="kid-hero" /></Suspense>
+          {has3D() ? <Suspense fallback={picture('kid-hero')}><BuildStage model={model} step={model.steps + 1} className="kid-hero" /></Suspense> : picture('kid-hero')}
         </Done>
       )}
     </div>
@@ -215,6 +220,9 @@ function Done({ name, children, onAgain, onHome }: { name: string; children: Rea
 /** Building from the booklet, one step at a time. */
 function KidBuildBook({ index, task, kid, lock, onHome }: BuildProps) {
   const { book, phase, doc } = useBookDoc(task.bookId)
+  // Not on this device yet (the 3D version needs no booklet): get it.
+  const item = CATALOG.find((c) => catalogBookId(c.code) === task.bookId)
+  useEffect(() => { if (book === null && item) addFromCatalog(item) }, [book, item])
   const [screen, setScreen] = useState<'start' | 'build' | 'done'>(task.done ? 'done' : task.pos ? 'build' : 'start')
   const viewer = useRef<FrameViewerHandle>(null)
   const [info, setInfo] = useState<FrameInfo>()
@@ -237,7 +245,7 @@ function KidBuildBook({ index, task, kid, lock, onHome }: BuildProps) {
   const photo = (cls: string) => <ModelPicture model={task} doc={doc} className={cls} />
 
   let body: React.ReactNode
-  if (book === null || phase.kind === 'error') {
+  if ((book === null && !item) || phase.kind === 'error') {
     body = (
       <div className="kid-center">
         <div className="kid-big-emoji" aria-hidden="true">🙈</div>
@@ -262,7 +270,7 @@ function KidBuildBook({ index, task, kid, lock, onHome }: BuildProps) {
         <div className="kid-stage">
           <FrameViewer ref={viewer} doc={doc} mode="stappen" from={task.page} to={task.endPage} start={start} onChange={onChange} onEnd={finish} />
         </div>
-        <Steps at={at} total={info?.total ?? (info?.atEnd ? at : at + 1)} onGo={(n) => viewer.current?.flip(n > at ? 1 : -1)} onEnd={finish} />
+        <Steps at={at} total={info?.total} first={info?.atStart ?? true} last={!!info?.atEnd} onGo={(n) => viewer.current?.flip(n >= at ? 1 : -1)} onEnd={finish} />
       </>
     )
   }

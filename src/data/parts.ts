@@ -10,7 +10,7 @@ const slots = (n: number) => Array.from({ length: n }, (_, i) => i * 45)
 const list: (Part & { inBox: number })[] = [
   // classic rods
   { id: 'groen', no: '90950', inBox: 38, kind: 'rod', name: 'groene staaf', color: '#0b7f3a', size: 'groot', length: 1 },
-  { id: 'wit', no: '90951', inBox: 24, kind: 'rod', name: 'witte staaf', color: '#f1f1ee', size: 'groot', length: R2 },
+  { id: 'wit', no: '90951', inBox: 24, kind: 'rod', name: 'witte staaf', color: '#d9dcdb', size: 'groot', length: R2 },
   { id: 'blauw', no: '90952', inBox: 10, kind: 'rod', name: 'blauwe staaf', color: '#0f68b4', size: 'groot', length: 2 },
   { id: 'geel', no: '90953', inBox: 9, kind: 'rod', name: 'gele staaf', color: '#f6b71c', size: 'groot', length: 2 * R2 },
   // from thick to thin
@@ -56,7 +56,7 @@ const list: (Part & { inBox: number })[] = [
   { id: 'ring-grijs', no: '91224', inBox: 6, kind: 'spacer', name: 'grijs busje', color: '#85868d', size: 'groot' },
   { id: 'k-ring', no: '512242', inBox: 4, kind: 'spacer', name: 'klein grijsblauw busje', color: '#7f9fc4', size: 'klein' },
   { id: 'k-ring-blauw', no: '530400', inBox: 6, kind: 'spacer', name: 'klein blauw busje', color: '#1a52b8', size: 'klein' },
-  { id: 'k-ring-wit', no: '530600', inBox: 7, kind: 'spacer', name: 'klein wit busje', color: '#eceee9', size: 'klein' },
+  { id: 'k-ring-wit', no: '530600', inBox: 7, kind: 'spacer', name: 'klein wit busje', color: '#dcdfdb', size: 'klein' },
   { id: 'k-dop', no: '516400', inBox: 8, kind: 'cap', name: 'klein zwart dopje', color: '#2c2c2e', size: 'klein' },
   { id: 'dop', no: '848900', inBox: 10, kind: 'cap', name: 'zwart dopje', color: '#2c2c2e', size: 'groot' },
 ]

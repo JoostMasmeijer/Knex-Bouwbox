@@ -1,11 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { ModelPicture } from '../components/ModelThumb'
 import { BUILDS, buildFor, buildsFromBooks, inBoxes, searchBuilds, THEMES, type Build, type Theme } from '../data/builds'
 import { toDutch } from '../data/names-nl'
 import { db, thumbId, type Progress } from '../lib/db'
 import { href } from '../lib/route'
-import { getBusy, getAgeFilter, getAges, getBoxes, getKidList, setAgeFilter, setBoxes, startKid, useSetting } from '../lib/settings'
+import { getBusy, getAgeFilter, getAges, getBoxes, getKidList, setAgeFilter, startKid, useSetting } from '../lib/settings'
 import { boxName } from './BuildPage'
 
 // The start screen: search for what you want to make, not for a booklet.
@@ -24,13 +24,6 @@ export function Home() {
   const [others, setOthers] = useState(false)
   const [harder, setHarder] = useState(false)
   const [limit, setLimit] = useState(STEP)
-
-  // First visit after the update: the booklets already here tell which boxes there are.
-  useEffect(() => {
-    if (boxes || !books) return
-    const codes = books.filter((b) => b.id.startsWith('cat-') && b.openedAt).map((b) => b.code!)
-    if (codes.length) setBoxes([...new Set(codes)])
-  }, [boxes, books])
 
   const all = useMemo(() => [...BUILDS, ...buildsFromBooks(books ?? [])], [books])
   if (!books || !progress) return null
@@ -109,11 +102,11 @@ function Card({ b, age, status, box }: { b: Build; age: number; status?: string;
 function Busy({ all }: { all: Build[] }) {
   const last = useSetting(getBusy)[0]
   const b = last && all.find((x) => x.id === last.id)
-  if (!b?.m3d) return null
+  if (!last || !b || (!last.book && !b.m3d)) return null
   return (
-    <a className="fk busy" href={href({ name: 'model3d', id: b.m3d })}>
+    <a className="fk busy" href={href(last.book ? { name: 'book', id: b.bookId, page: last.step, part: b.part } : { name: 'model3d', id: b.m3d! })}>
       <ModelPicture model={b} className="fk-pic" />
-      <span className="fk-text"><strong>Verder met {b.dutch}</strong><small>Je was bij stap {last.step}</small></span>
+      <span className="fk-text"><strong>Verder met {b.dutch}</strong><small>Je was {last.book ? 'op blz.' : 'bij stap'} {last.step}</small></span>
       <span className="fk-go" aria-hidden="true">▶</span>
     </a>
   )
@@ -122,9 +115,7 @@ function Busy({ all }: { all: Build[] }) {
 /** One row per child: what is ready, and go. */
 function ForKids() {
   const list = useSetting(getKidList)
-  if (localStorage.getItem('bouwbox.auth')) return <Suspense fallback={null}><KidsRow /></Suspense>
-  if (!list.length) return null
-  return (
+  const local = list.length > 0 && (
     <section className="forkids" aria-label="Voor de kinderen">
       <button className="fk" onClick={() => startKid(list)}>
         <span className="fk-animal" aria-hidden="true">🧒</span>
@@ -133,6 +124,8 @@ function ForKids() {
       </button>
     </section>
   )
+  if (localStorage.getItem('bouwbox.auth')) return <Suspense fallback={null}><KidsRow fallback={local} /></Suspense>
+  return local
 }
 
 function Built({ list }: { list: Progress[] }) {
