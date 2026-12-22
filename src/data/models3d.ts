@@ -56,6 +56,13 @@ class Builder {
     this.rods.push({ id: `${part}-${++this.n}`, part, from, to, step: this.step, ...(this.mod && { mod: this.mod }) })
     return this
   }
+  /** The mirror image, front to back. A normal turns around too, so that slots keep their order. */
+  mirrorZ() {
+    const m = (v: Vec3): Vec3 => [v[0], v[1], -v[2]]
+    this.connectors = this.connectors.map((c) => ({ ...c, at: m(c.at), ...(c.dir && { dir: m(c.dir) }), ...(c.axis && { axis: m(c.axis) }), ...(c.normal && { normal: scale(m(c.normal), -1) }) }))
+    this.rods = this.rods.map((q) => ({ ...q, from: typeof q.from === 'string' ? q.from : m(q.from), to: typeof q.to === 'string' ? q.to : m(q.to) }))
+    return this
+  }
   /** Something on a rod: wheel, ring, cap. */
   on(id: string, part: string, at: Vec3, axis: Vec3) { return this.c(id, part, at, { axis }) }
   model(m: Omit<Model3D, 'parts' | 'connectors' | 'rods' | 'steps'>): Model3D {
@@ -686,7 +693,7 @@ function catamaran(): Model3D {
   return b.model({ id: '12418-catamaran', name: 'Catamaran', code: '12418', page: 14, view: [-0.55, 0.5, 0.75] })
 }
 
-/** Excavator (pages 17-19). x: to the arm, y: up from the floor of the cabin, z: along the front. */
+/** Excavator (pages 17-19). x: to the arm, y: up from the floor of the cabin, z: along the front (mirrored at the end). */
 function excavator(): Model3D {
   const b = new Builder()
   const F: Vec3 = [0, 0, 1], B: Vec3 = [0, 0, -1], D: Vec3 = [0, -1, 0], BACK: Vec3 = [-1, 0, 0], g = DIMS.groot, k = DIMS.klein
@@ -808,7 +815,7 @@ function excavator(): Model3D {
       })
     })
   })
-  return b.model({ id: '12418-graafmachine', name: 'Excavator', code: '12418', page: 17, view: [0.45, 0.32, -0.83] })
+  return b.mirrorZ().model({ id: '12418-graafmachine', name: 'Excavator', code: '12418', page: 17, view: [0.62, 0.3, -0.74] })
 }
 
 const OWN = { code: 'bouwbox', box: '12418' }
