@@ -7,7 +7,7 @@ import { toDutch } from '../data/names-nl'
 import { modelAt, type Model } from '../lib/contents'
 import { db, setProgress, thumbId, type Book, type BuildStatus } from '../lib/db'
 import type { PDFDocumentProxy } from '../lib/pdf'
-import { go, href } from '../lib/route'
+import { back, go, setUrl } from '../lib/route'
 import { getMode, setBusy, setMode, useSetting } from '../lib/settings'
 import { useBookDoc } from '../lib/useBookDoc'
 import { useWakeLock } from '../lib/wakelock'
@@ -30,7 +30,7 @@ export function Reader({ id, startPage, startPart }: { id: string; startPage?: n
   if (phase.kind !== 'ready' || !doc) {
     return (
       <div className="reader-msg">
-        <button className="back" onClick={() => go({ name: 'home' })} aria-label="Terug">←</button>
+        <button className="back" onClick={() => back()} aria-label="Terug">←</button>
         <h1>{book.title}</h1>
         {phase.kind === 'downloading' && (
           <>
@@ -92,7 +92,7 @@ function ReaderView({ book, doc, startPage, startPart = 0 }: { book: Book; doc: 
     db.books.update(book.id, { lastPage: i.page, openedAt: Date.now() })
     const b = buildAtRef.current(i.page)
     if (b) setBusy(b.id, i.page > b.page ? i.page : undefined, true)
-    history.replaceState(null, '', href({ name: 'book', id: book.id, page: i.page, part: b?.part }))
+    setUrl({ name: 'book', id: book.id, page: i.page, part: b?.part })
   }, [book.id])
 
   const steps = info?.panel?.steps ?? []
@@ -118,7 +118,7 @@ function ReaderView({ book, doc, startPage, startPart = 0 }: { book: Book; doc: 
   return (
     <div className="reader">
       <header className="rbar">
-        <button className="back" onClick={() => go(build ? { name: 'build', id: build.id } : { name: 'home' })} aria-label="Terug">←</button>
+        <button className="back" onClick={() => back(build ? { name: 'build', id: build.id } : { name: 'home' })} aria-label="Terug">←</button>
         <div className="rtitle">
           <strong>{modelName ?? book.title}</strong>
           <small>{modelName ? book.title : book.code ? `Set ${book.code}` : ''}</small>

@@ -1,10 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo } from 'react'
 import { ModelPicture } from '../components/ModelThumb'
 import { BUILDS, buildFor, buildsFromBooks, inBoxes, searchBuilds, THEMES, type Build, type Theme } from '../data/builds'
 import { toDutch } from '../data/names-nl'
 import { db, thumbId, type Progress } from '../lib/db'
-import { href } from '../lib/route'
+import { href, useKept } from '../lib/route'
 import { getBusy, getAgeFilter, getAges, getBoxes, getKidList, setAgeFilter, startKid, useSetting } from '../lib/settings'
 import { boxName } from './BuildPage'
 
@@ -19,11 +19,11 @@ export function Home() {
   const boxes = useSetting(getBoxes)
   const age = useSetting(getAgeFilter)
   const ages = useSetting(getAges)
-  const [q, setQ] = useState('')
-  const [theme, setTheme] = useState<Theme | ''>('')
-  const [everything, setEverything] = useState(false)
-  const [harder, setHarder] = useState(false)
-  const [limit, setLimit] = useState(STEP)
+  const [q, setQ] = useKept('q', '')
+  const [theme, setTheme] = useKept<Theme | ''>('theme', '')
+  const [everything, setEverything] = useKept('everything', false)
+  const [harder, setHarder] = useKept('harder', false)
+  const [limit, setLimit] = useKept('limit', STEP)
 
   const all = useMemo(() => [...BUILDS, ...buildsFromBooks(books ?? [])], [books])
   if (!books || !progress) return null

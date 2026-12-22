@@ -52,6 +52,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 18px max(4vw, 14px) calc(env(
 .btn { min-height: 48px; border-radius: 14px; border: 2px solid var(--line); background: var(--card); padding: 0 18px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; color: var(--ink); }
 .btn.pri { background: var(--red); border-color: var(--red); color: #fff; }
 .btn.on { background: #0b7f3a; border-color: #0b7f3a; color: #fff; }
+.btn.backrow { margin-bottom: 14px; padding: 0 20px 0 16px; border-color: light-dark(var(--blue), #6aaeea); color: light-dark(var(--blue), #a9d2f7); font-size: 18px; }
 .btn.big { min-height: 58px; font-size: 19px; padding: 0 24px; border-radius: 16px; }
 .btn.sm { min-height: 44px; padding: 0 14px; font-size: 16px; }
 .btn.danger { color: light-dark(var(--red), #ff8a8f); }

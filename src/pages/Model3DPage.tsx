@@ -6,7 +6,7 @@ import { BUILDS } from '../data/builds'
 import { model3dById } from '../data/models3d'
 import { toDutch } from '../data/names-nl'
 import { db, setProgress, thumbId } from '../lib/db'
-import { go } from '../lib/route'
+import { back as goBack, go } from '../lib/route'
 import { getBusy, setBusy } from '../lib/settings'
 import { useWakeLock } from '../lib/wakelock'
 import { has3D } from '../lib/webgl'
@@ -19,7 +19,7 @@ export function Model3DPage({ id }: { id: string }) {
   const setStep = (n: number) => { setStepState(n); if (build && model) setBusy(build.id, n > model.steps ? undefined : n) }
   useWakeLock()
   const status = useLiveQuery(() => (build ? db.progress.get(thumbId(build.bookId, build.page, build.part)) : undefined), [build?.id])?.status
-  const back = () => go(build ? { name: 'build', id: build.id } : { name: 'home' }, true)
+  const back = () => goBack(build ? { name: 'build', id: build.id } : { name: 'home' })
 
   if (!model || !build) {
     return (
@@ -33,7 +33,7 @@ export function Model3DPage({ id }: { id: string }) {
     return (
       <div className="reader-msg">
         <p>Dit apparaat kan geen 3D laten zien.</p>
-        <button className="btn pri" onClick={back}>Terug naar {build.dutch}</button>
+        <button className="btn pri" onClick={back}>Terug</button>
       </div>
     )
   }

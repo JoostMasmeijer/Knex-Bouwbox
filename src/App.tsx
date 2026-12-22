@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { useRoute } from './lib/route'
+import { back, canGoBack, useRoute } from './lib/route'
 import { getKid, getTablet, useSetting } from './lib/settings'
 import { Home } from './pages/Home'
 import { Catalog } from './pages/Catalog'
@@ -47,6 +47,7 @@ export function App() {
       </header>
       {recoveryLink && <Suspense fallback={null}><SetPassword /></Suspense>}
       <main>
+        {route.name !== 'home' && (route.name === 'build' || canGoBack()) && <button className="btn backrow" onClick={() => back()}><span aria-hidden="true">←</span> Terug</button>}
         {route.name === 'home' && <Home />}
         {route.name === 'build' && <BuildPage id={route.id} />}
         {route.name === 'catalog' && <Catalog />}

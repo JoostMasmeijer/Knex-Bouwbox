@@ -7,7 +7,7 @@ import { MODELS_3D } from '../data/models3d'
 import { addFromCatalog } from '../lib/books'
 import { db, setProgress, thumbId } from '../lib/db'
 import { partsFor } from '../lib/knex3d'
-import { go } from '../lib/route'
+import { back, go } from '../lib/route'
 import { getAges, getBoxes, getBusy, getKidList, sameModel, setAge, toggleKidList, useSetting } from '../lib/settings'
 import { useBookDoc } from '../lib/useBookDoc'
 import { has3D } from '../lib/webgl'
@@ -91,6 +91,7 @@ function Detail({ b }: { b: Build }) {
         {m3d && <>
           <h2 className="sub">Dit heb je nodig</h2>
           <Suspense fallback={<p className="mute">Stukjes tekenen…</p>}><PartsNeeded model={m3d} /></Suspense>
+          <button className="btn big wide more" onClick={() => back()}><span aria-hidden="true">←</span> Terug</button>
         </>}
       </div>
     </article>
