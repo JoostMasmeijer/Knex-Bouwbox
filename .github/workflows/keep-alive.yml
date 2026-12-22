@@ -1,20 +1,33 @@
-# Free Supabase projects pause after a week without activity. This makes one
-# harmless request per week, so the children's lists stay available.
+# Free Supabase projects pause after a week without activity. This asks the
+# database one harmless question every day, so the children's lists stay available.
+# When it fails, GitHub e-mails the owner.
 name: Keep Supabase awake
 
 on:
   schedule:
-    - cron: '23 3 * * 1,4'
+    - cron: '23 3 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: write
 
 jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - run: |
+      # No actions/checkout: it cannot fetch this repository (SHA-256 object IDs).
+      - name: Ask the database for the time
+        run: |
+          curl -fsS --retry 3 -o .env "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/.env"
           set -a; . ./.env; set +a
-          curl -fsS -o /dev/null -w "%{http_code}\n" "$VITE_SUPABASE_URL/auth/v1/health" -H "apikey: $VITE_SUPABASE_PUBLISHABLE_KEY"
+          answer=$(curl -fsS --retry 4 --retry-delay 20 --retry-all-errors -X POST "$VITE_SUPABASE_URL/rest/v1/rpc/ping" \
+            -H "apikey: $VITE_SUPABASE_PUBLISHABLE_KEY" -H 'Content-Type: application/json' -d '{}')
+          echo "Database time: $answer"
+          case "$answer" in *20[0-9][0-9]-*) ;; *) echo "::error::Unexpected answer"; exit 1;; esac
+      # GitHub stops schedules after 60 days without commits; enabling again resets that.
+      - name: Keep this schedule on
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/keep-alive.yml/enable"
