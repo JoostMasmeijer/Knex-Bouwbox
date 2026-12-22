@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { DIMS } from '../lib/partShapes'
 import type { Model3D, Part, Vec3 } from '../lib/knex3d'
 import { light, partGeometry, plastic } from './knexGeometry'
 import { has3D } from '../lib/webgl'
@@ -65,11 +64,26 @@ export function modelPicture(model: Model3D, w = 640, h = 520): Promise<Blob> {
   pieces.forEach((p) => scene.add(p.obj))
   const view = new THREE.Vector3(...(model.view ?? ([-0.12, 0.2, 0.97] as Vec3))).normalize()
   const box = new THREE.Box3()
-  pieces.forEach((p) => box.expandByObject(p.obj))
-  const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3())
+  const corners = pieces.flatMap((p) => {
+    const b = new THREE.Box3().setFromObject(p.obj)
+    box.union(b)
+    return [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z))
+  })
+  const c = box.getCenter(new THREE.Vector3())
   const cam = new THREE.PerspectiveCamera(20, w / h, 0.1, 200)
-  const tan = Math.tan((20 * Math.PI) / 360)
-  const d = Math.max(size.y / 2 / tan, size.x / 2 / (tan * (w / h))) * 1.12 + size.z / 2 + DIMS.groot.t
+  // Fill the picture: look, see where the model ends up, then shift and move closer.
+  let d = box.getSize(new THREE.Vector3()).length() * 3
+  for (let i = 0; i < 8; i++) {
+    cam.position.copy(c).addScaledVector(view, d)
+    cam.lookAt(c)
+    cam.updateMatrixWorld(true)
+    const seen = new THREE.Box2()
+    corners.forEach((v) => { const q = v.clone().project(cam); seen.expandByPoint(new THREE.Vector2(q.x, q.y)) })
+    const mid = seen.getCenter(new THREE.Vector2()), half = d * Math.tan((10 * Math.PI) / 180)
+    c.add(new THREE.Vector3(mid.x * half * (w / h), mid.y * half, 0).applyQuaternion(cam.quaternion))
+    const size = seen.getSize(new THREE.Vector2())
+    d *= Math.max(size.x, size.y) / 2 / 0.92
+  }
   cam.position.copy(c).addScaledVector(view, d)
   cam.lookAt(c)
   renderer.setPixelRatio(1)

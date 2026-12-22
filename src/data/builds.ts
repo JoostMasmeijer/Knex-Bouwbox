@@ -73,7 +73,7 @@ const look = (name: string): { emoji: string; theme: Theme } => {
 
 // The 3D models come in small steps, so younger children manage them.
 const AGE_3D: Record<string, number> = {
-  '12418-ijshoorntje': 4, '12418-vis': 5, '12418-kokospalm': 6, '12418-raket': 8, '12418-trex': 8, '12418-reuzenrad': 8, '16511-zweefmolen': 8,
+  '12418-ijshoorntje': 4, '12418-vis': 5, '12418-kokospalm': 6, '12418-vliegtuig': 7, '12418-skier': 7, '12418-raket': 8, '12418-catamaran': 8, '12418-graafmachine': 9, '12418-trex': 8, '12418-reuzenrad': 8, '16511-zweefmolen': 8,
   dino: 5, luchtballon: 4, camera: 5, reuzenrad: 7, draaimolen: 6,
 }
 /** Parts that box 12418 has too few of. It is the one box whose contents we know. */

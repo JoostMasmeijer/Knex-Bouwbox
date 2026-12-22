@@ -21,7 +21,7 @@ export function Home() {
   const ages = useSetting(getAges)
   const [q, setQ] = useState('')
   const [theme, setTheme] = useState<Theme | ''>('')
-  const [others, setOthers] = useState(false)
+  const [everything, setEverything] = useState(false)
   const [harder, setHarder] = useState(false)
   const [limit, setLimit] = useState(STEP)
 
@@ -38,9 +38,9 @@ export function Home() {
   const rest = easyFirst(found.filter((b) => !mine(b)))
   const ownFit = own.filter(fits), restFit = rest.filter(fits)
   const hidden = own.length + rest.length - ownFit.length - restFit.length
-  const showRest = !boxes?.length || others || !!q || !ownFit.length
+  const showRest = !boxes?.length || everything || !!q || !ownFit.length
 
-  const card = (b: Build) => <Card key={b.id} b={b} age={ageOf(b)} status={status.get(thumbId(b.bookId, b.page, b.part))} box={!mine(b)} />
+  const card = (b: Build) => <Card key={b.id} b={b} age={ageOf(b)} status={status.get(thumbId(b.bookId, b.page, b.part))} mine={mine(b)} />
   return (
     <>
       <ForKids />
@@ -48,6 +48,23 @@ export function Home() {
       <h1 className="ask">Wat gaan we maken?</h1>
       <input className="search" type="search" placeholder="Dino, vliegtuig, boot…" aria-label="Zoek wat je wilt maken"
         value={q} onChange={(e) => { setQ(e.target.value); setLimit(STEP) }} enterKeyHint="search" />
+      <section className="pick" aria-label="Kiezen">
+        <div className="pick-box" role="group" aria-label="Welke modellen">
+          {boxes?.length
+            ? <button aria-pressed={!everything} onClick={() => setEverything(false)}><span className="tick" aria-hidden="true">✓</span>Met onze {boxes.length > 1 ? 'dozen' : 'doos'}</button>
+            : <a href="#/dozen">Welke doos hebben jullie?</a>}
+          <button aria-pressed={everything || !boxes?.length} onClick={() => setEverything(true)}>Alle modellen</button>
+        </div>
+        <div className="pick-age" role="group" aria-labelledby="leeftijd">
+          <p id="leeftijd">Hoe oud is je kind?</p>
+          {!!age && <button className="pick-all" onClick={() => setAgeFilter(0)}>Alle leeftijden</button>}
+          <div className="ages">
+            {[4, 5, 6, 7, 8, 9].map((n) => (
+              <button key={n} aria-pressed={age === n} aria-label={`${n} jaar${n === 9 ? ' of ouder' : ''}`} onClick={() => { setAgeFilter(age === n ? 0 : n); setHarder(false) }}>{n}{n === 9 && '+'}</button>
+            ))}
+          </div>
+        </div>
+      </section>
       <div className="themes" role="group" aria-label="Soort">
         {THEMES.map((t) => (
           <button key={t.id} className="theme" aria-pressed={theme === t.id} onClick={() => setTheme(theme === t.id ? '' : t.id)}>
@@ -55,17 +72,9 @@ export function Home() {
           </button>
         ))}
       </div>
-      <label className="agepick">Voor een kind van
-        <select value={age} onChange={(e) => { setAgeFilter(Number(e.target.value)); setHarder(false) }}>
-          <option value={0}>elke leeftijd</option>
-          {[4, 5, 6, 7, 8, 9].map((n) => <option key={n} value={n}>{n} jaar{n === 9 ? ' of ouder' : ''}</option>)}
-        </select>
-      </label>
 
-      {boxes?.length ? (
-        <h2 className="section">Met jullie {boxes.length > 1 ? 'dozen' : 'doos'} <small>{boxes.map((c) => boxName(c) ?? c).join(', ')} · <a href="#/dozen">wijzigen</a></small></h2>
-      ) : (
-        <p className="tip"><strong>Welke K'NEX-doos hebben jullie?</strong> Kies hem bij <a href="#/dozen">Dozen</a>. Dan zie je hier eerst wat je ermee kunt bouwen.</p>
+      {!!boxes?.length && (
+        <h2 className="section">Kan met jullie {boxes.length > 1 ? 'dozen' : 'doos'} <small>{boxes.map((c) => boxName(c) ?? c).join(', ')} · <a href="#/dozen">wijzigen</a></small></h2>
       )}
       {ownFit.length > 0 && <div className="cards">{ownFit.map(card)}</div>}
       {!!boxes?.length && !ownFit.length && <p className="mute">Niets gevonden bij jullie eigen doos.</p>}
@@ -77,7 +86,7 @@ export function Home() {
           {restFit.length > limit && <button className="btn big wide" onClick={() => setLimit(limit + 48)}>Nog {restFit.length - limit} laten zien</button>}
         </>
       ) : restFit.length > 0 && (
-        <button className="btn big wide more" onClick={() => setOthers(true)}>Ook {restFit.length} modellen uit andere dozen</button>
+        <button className="btn big wide more" onClick={() => setEverything(true)}>Ook {restFit.length} modellen uit andere dozen</button>
       )}
       {!found.length && <p className="tip">Niets gevonden voor “{q}”. Probeer een ander woord, of zet jullie eigen boekje erbij via <a href="#/dozen">Dozen</a>.</p>}
       {hidden > 0 && <button className="btn wide more" onClick={() => setHarder(true)}>Nog {hidden} moeilijkere, om samen te bouwen</button>}
@@ -87,13 +96,14 @@ export function Home() {
   )
 }
 
-function Card({ b, age, status, box }: { b: Build; age: number; status?: string; box: boolean }) {
+function Card({ b, age, status, mine }: { b: Build; age: number; status?: string; mine: boolean }) {
   return (
-    <a className="mcard" href={href({ name: 'build', id: b.id })}>
+    <a className={mine ? 'mcard mine' : 'mcard'} href={href({ name: 'build', id: b.id })}>
       <ModelPicture model={b} className="mc-pic" />
+      {mine && <span className="mc-mine"><span aria-hidden="true">✓</span> Onze doos</span>}
       {status === 'gelukt' && <span className="mc-star" role="img" aria-label="Gebouwd">⭐</span>}
       <h3>{b.dutch}</h3>
-      <p><span className="age">{age}+</span>{b.m3d && <span className="tag3d">3D</span>}{status === 'tekort' && <span>🧩 tekort</span>}{box && <small>{boxName(b.box) ?? 'eigen boekje'}</small>}</p>
+      <p><span className="age">{age}+</span>{b.m3d && <span className="tag3d">3D</span>}{status === 'tekort' && <span>🧩 tekort</span>}{!mine && <small>{boxName(b.box) ?? 'eigen boekje'}</small>}</p>
     </a>
   )
 }

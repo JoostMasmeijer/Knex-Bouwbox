@@ -1,4 +1,4 @@
-import { add, cross, norm, rodLength, scale, sub, type Connector, type Model3D, type Rod, type Vec3 } from '../lib/knex3d'
+import { add, cross, dot, norm, rodLength, scale, sub, type Connector, type Model3D, type Rod, type Vec3 } from '../lib/knex3d'
 import { AXLE_LENGTH, DIMS } from '../lib/partShapes'
 import { PARTS as LIB } from './parts'
 
@@ -143,6 +143,131 @@ function coconutTree(): Model3D {
       .r('i-zwart', 'houder', n + 'a')
   }
   return b.model({ id: '12418-kokospalm', name: 'Coconut Tree', code: '12418', page: 5, view: [0.3, 0.16, 0.94] })
+}
+
+/** Plane (page 6). x: along the wings, y: up, z: to the nose. */
+function plane(): Model3D {
+  const b = new Builder()
+  const F: Vec3 = [0, 0, 1], B: Vec3 = [0, 0, -1], D: Vec3 = [0, -1, 0], g = DIMS.groot, k = DIMS.klein, L = AXLE_LENGTH
+  const V = (y: number, z: number): Vec3 => norm([0, y, z])
+  // The body, a flat frame: grey nose, green, blue star.
+  b.next().fan('neus', 'c-grijs', p(0, -H, 1 + 3 * H), B, UP).r('groen', 'neus', 'kap').fan('kap', 'c-groen', p(0, 0, 1 + R2), B, D)
+  b.next().r('wit', 'neus', 'buik2').fan('buik2', 'c-geel', p(0, -H, 1 + H), F, UP).r('groen', 'buik2', 'kap')
+  b.next().r('wit', 'kap', 'ster2').c('ster2', 'c-blauw', p(0, 0, 1), { normal: UP, dir: notchTo(UP, B) })
+  // The grey piece slides into the blue star.
+  b.next().fan('schuif', 'c-schuif', p(0, 0, 1), B, D).r('groen', 'schuif', 'buik2')
+  b.next().r('wit', 'buik2', 'buik1').fan('buik1', 'c-geel', p(0, -H, 1 - H), F, UP).r('groen', 'buik1', 'schuif')
+  b.next().r('groen', 'schuif', 'ster1').c('ster1', 'c-wit', p(0, 0), { normal: UP, dir: X })
+  b.next().r('groen', 'buik1', 'staart1').fan('staart1', 'c-groen', p(0, -H, -H), F, UP)
+  b.next().r('groen', 'staart1', 'staart2').fan('staart2', 'c-groen', p(0, 0, -R2), V(-1, 1), F).r('wit', 'staart2', 'ster1')
+  // Wings.
+  for (const s of [-1, 1]) {
+    const n = 'vleugel' + s, q = (x: number, z: number) => p(s * x, 0, z), IN: Vec3 = [-s, 0, 0]
+    b.section(n, () => {
+      b.next().fan(n + 'a', 'c-geel', q(2, 0), IN, F).r('groen', n + 'a', n + 'b').fan(n + 'b', 'c-groen', q(2, 1), IN, B)
+      b.next().r('groen', n + 'a', n + 'c').fan(n + 'c', 'c-grijs', q(3, 0), IN, F).r('wit', n + 'c', n + 'b')
+      b.next().r('blauw', n + 'a', 'ster1').r('blauw', n + 'b', 'ster2')
+    })
+  }
+  // The tail.
+  const mid = p(0, 1, -R2)
+  b.section('staart', () => {
+    b.next().fan('vin', 'k-lichtgrijs', mid, D, B).r('roze', 'staart2', 'vin').r('i-geel', 'vin', 'top').fan('top', 'k-oranje', add(mid, p(0, H, -H)), D, V(-1, 1))
+    const back = add(mid, p(0, 0, -H))
+    b.next().r('i-geel', 'top', add(back, p(0, H - k.tip - rodLength(LIB['i-geel'])))).c('achter', 'k-geel', back, { normal: UP, dir: norm([-1, 0, 1]) })
+    b.next().r('i-grijs', 'tip-1', 'tip1')
+    for (const s of [-1, 1]) b.fan('tip' + s, 'k-geel', add(mid, p(s * H, 0)), [-s, 0, 0], B).r('i-geel', 'tip' + s, 'achter')
+  })
+  // Engines: a grey piece clicks sideways onto the front wing rod.
+  for (const s of [-1, 1]) {
+    const n = 'motor' + s, c = g.clip * H, at = p(s * 1.38, c, 1 - c), z = (d: number) => add(at, p(0, 0, d))
+    b.section(n, () => {
+      b.next().fan(n, 'c-grijs', at, F, D).r('limoen', n, z(g.tip + rodLength(LIB.limoen)))
+      let d = g.R
+      b.next().on(n + 'bus', 'ring-grijs', z(d + L['ring-grijs'] / 2), F); d += L['ring-grijs']
+      b.on(n + 'ring', 'ring-blauw', z(d + L['ring-blauw'] / 2), F); d += L['ring-blauw']
+      const hub = z(d + k.t / 2)
+      b.next().c(n + 'prop', 'k-zwart', hub, { normal: F, dir: X })
+      const blade = (a: number) => b.r('i-zwart', n + 'prop', go(hub, a, k.tip + rodLength(LIB['i-zwart'])))
+      for (const a of [0, 90, 180, 270]) blade(a)
+      b.next(); for (const a of [45, 135, 225, 315]) blade(a)
+      b.next().on(n + 'dop', 'k-dop', z(g.tip + rodLength(LIB.limoen) - 0.06), F)
+    })
+  }
+  return b.model({ id: '12418-vliegtuig', name: 'Plane', code: '12418', page: 6, view: [-0.62, 0.42, 0.66] })
+}
+
+/** Skier (page 7). x: to its left hand, y: up, z: forward. */
+function skier(): Model3D {
+  const b = new Builder()
+  const F: Vec3 = [0, 0, 1], B: Vec3 = [0, 0, -1], D: Vec3 = [0, -1, 0], g = DIMS.groot, k = DIMS.klein, L = AXLE_LENGTH
+  const u = norm([0, 1, -1]) // along the thighs
+  const m = norm([0, 1, 1]) // along the back
+  const at = (o: Vec3, ...v: [Vec3, number][]) => v.reduce((q, [d, l]) => add(q, scale(d, l)), o)
+  const half = 0.379 // the ski rods, so that the grey tip closes at 45 degrees
+  const zs = -0.6, zt = zs + 2 * R2 // back and tip of a ski
+  const knee = p(0, 2 * g.clip + 1, g.t)
+  for (const [n, x] of [['L', 0], ['R', 2]] as const) {
+    const o = (v: Vec3) => add(p(x, 0), v)
+    b.section('been' + n, () => {
+      for (const s of [-1, 1]) {
+        const w = norm([-s * half, Math.sqrt(0.5 - half * half), 0]), id = n + (s < 0 ? 'l' : 'r')
+        b.next().r('wit', id + 'a', o(p(s * half, 0, zs - g.tip - rodLength(LIB.wit)))).c(id + 'a', 'c-oranje', o(p(s * half, 0, zs)), { normal: X, dir: F })
+          .r('geel', id + 'a', id + 'v').fan(id + 'v', 'c-groen', o(p(s * half, 0, zt)), B, w).r('groen', id + 'v', n + 'punt')
+        if (s < 0) b.next().flat(n + 'voet', 'c-geel', o(p(0, 0)), 0)
+      }
+      const tip = o(p(0, Math.sqrt(0.5 - half * half), zt + H))
+      b.next().fan(n + 'punt', 'c-grijs', tip, sub(o(p(-half, 0, zt)), tip), sub(o(p(half, 0, zt)), tip))
+      b.next().r('wit', o(p(0, g.clip, -0.48)), o(p(0, g.clip, -0.48 + rodLength(LIB.wit)))).flat(n + 'scheen', 'c-oranje', o(p(0, 2 * g.clip, g.t)), 90)
+      b.next().r('groen', n + 'scheen', n + 'knie').fan(n + 'knie', 'c-groen', o(knee), D, B)
+      b.next().r('limoen', n + 'knie', n + 'heup').fan(n + 'heup', 'k-rood', o(at(knee, [u, R2])), scale(u, -1), [x ? -1 : 1, 0, 0])
+    })
+  }
+  b.next().r('i-rood', 'Lheup', 'Rheup')
+
+  // The trunk: a triangle of grey rods, clicked onto the hips with two black rods.
+  const pelvis = at(knee, [u, R2 + k.clip], [m, 0.4]), waist = at(pelvis, [X, 1], [m, 1]), chest = at(waist, [m, R2]), head = at(chest, [m, 1])
+  const n1 = cross(X, m) // = -u
+  b.section('romp', () => {
+    b.next().r('i-rood', 'bekkenL', 'bekkenR')
+    for (const [n, x, s] of [['L', 0, 1], ['R', 2, -1]] as const) {
+      const q = add(pelvis, p(x, 0))
+      b.fan('bekken' + n, 'k-lichtgrijs', q, scale(m, -1), [s, 0, 0]).r('i-zwart', 'bekken' + n, at(q, [m, -k.tip - rodLength(LIB['i-zwart'])]))
+    }
+    b.next().c('buik1', 'k-grijs', waist, { normal: n1, dir: notchTo(n1, m) }).r('i-grijs', 'bekkenL', 'buik1').r('i-grijs', 'bekkenR', 'buik1')
+      .c('buik2', 'k-grijs', waist, { normal: X, dir: notchTo(X, scale(m, -1)) })
+    b.next().r('i-grijs', 'buik2', 'borst').c('borst', 'k-zwart', chest, { normal: n1, dir: X })
+  })
+  // The head, with goggles.
+  b.section('hoofd', () => {
+    b.next().r('roze', 'hoofd1', 'borst').c('hoofd1', 'c-blauw', head, { normal: n1, dir: notchTo(n1, m) })
+    b.next().fan('hoofd2', 'c-schuif', head, m, u)
+    for (const s of [-1, 1]) {
+      const q = at(head, [X, s * g.clip]), z = (d: number) => at(q, [u, -d]), n = 'bril' + s
+      b.next().r('wit', z(-0.41), z(-0.41 + rodLength(LIB.wit)))
+      let d = g.t / 2
+      for (const i of [1, 2]) { b.on(n + i, 'ring-blauw', z(d + L['ring-blauw'] / 2), u); d += L['ring-blauw'] }
+      b.on(n + 'dop', 'dop', z(d + L.dop / 2), u)
+    }
+  })
+  // Arms and poles.
+  for (const s of [-1, 1]) {
+    const n = s < 0 ? 'armL' : 'armR'
+    const elbow = at(chest, [m, -R2], [X, s * R2]), e = norm(sub(chest, elbow))
+    // 45 degrees off `e`, as near as possible to the wish.
+    const turn = (e: Vec3, wish: Vec3) => { const w = norm(sub(wish, scale(e, dot(wish, e)))); return norm(add(e, w)) }
+    const f = turn(e, [-s * 0.3, 0.1, 0.95]), hand = at(elbow, [f, 2]), back = scale(f, -1)
+    const q = turn(back, [s * 0.17, -0.75, -0.62])
+    b.section(n, () => {
+      b.next().r('i-rood', n, 'borst').fan(n, 'k-oranje', elbow, e, f).r('i-rood', n, n + 'h1')
+      const nb = norm(cross(back, q)), na = norm(cross(back, nb))
+      b.next().c(n + 'h1', 'k-grijs', hand, { normal: na, dir: notchTo(na, f) }).c(n + 'h2', 'k-grijs', hand, { normal: nb, dir: notchTo(nb, back) })
+      const end = at(hand, [q, 4])
+      b.next().r('i-blauw', n + 'h2', n + 'p').c(n + 'p', 'k-paars', end, { normal: nb, dir: q }).r('i-zwart', n + 'p', at(end, [q, k.tip + rodLength(LIB['i-zwart'])]))
+      b.next().c(n + 'bord', 'k-zwart', at(end, [q, k.R + k.t / 2]), { normal: q, dir: nb }).on(n + 'dop', 'k-dop', at(end, [q, k.R + k.t + L['k-dop'] / 2]), q)
+    })
+  }
+  return b.model({ id: '12418-skier', name: 'Skier', code: '12418', page: 7, view: [-0.5, 0.42, 0.8] })
 }
 
 /** Tyrannosaurus (pages 10-11). x: its right to left, y: up, z: forward. */
@@ -477,6 +602,215 @@ function swingRide(): Model3D {
 // Simpler than the booklet's dinosaur and Ferris wheel (those are for 7+ and
 // need a hundred parts). Checked by validate() and against the box's contents.
 
+/** Catamaran (pages 14-16). x: along the crossbar, y: up, z: to the bows. */
+function catamaran(): Model3D {
+  const b = new Builder()
+  const F: Vec3 = [0, 0, 1], B: Vec3 = [0, 0, -1], D: Vec3 = [0, -1, 0], k = DIMS.klein, L = AXLE_LENGTH
+  const V = (y: number, z: number): Vec3 => norm([0, y, z])
+  const len = (id: string) => rodLength(LIB[id])
+  const stern = 2 - 3 * R2 // the crossbar
+  const inner = 1.5 * H, outer = inner + R2
+
+  // The mast: two equal frames side by side.
+  for (const s of [-1, 1]) {
+    const x = s * H / 2, n = (w: string) => w + s, IN: Vec3 = [-s, 0, 0]
+    b.next().fan(n('hoek'), 'c-groen', p(x, 1, 1), V(-1, 1), D).r('limoen', n('hoek'), n('rood')).fan(n('rood'), 'k-rood', p(x, 0, 0), F, UP)
+    b.next().r('i-rood', n('voor'), n('rood')).r('limoen', n('hoek'), n('voor')).c(n('voor'), 'k-grijs', p(x, 0, 2), { normal: X, dir: notchTo(X, F) })
+    const top = p(x, 1, 1 - R2), back = p(x, 0, -R2), free = add(top, scale(V(1, -1), k.tip + len('limoen')))
+    b.section(n('mast'), () => {
+      b.next().c(n('top'), 'k-grijs', top, { normal: X, dir: notchTo(X, B) }).c(n('top2'), 'k-grijs', top, { normal: UP, dir: notchTo(UP, F) })
+      b.next().r('limoen', free, n('top')).on(n('mastdop'), 'dop', add(free, scale(V(1, -1), -0.09)), V(1, -1))
+      b.next().r('i-grijs', n('top'), n('achter')).c(n('achter'), 'k-grijs', back, { normal: X, dir: notchTo(X, B) }).fan(n('achter2'), 'k-schuif', back, B, IN)
+      b.next().c(n('haak'), 'k-groen', p(x, 0, stern + R2), { normal: F, dir: [s, 0, 0] }).r('i-grijs', n('achter'), n('rood')).r('limoen', n('hoek'), n('top'))
+    })
+  }
+  b.next().r('i-zwart', 'top2-1', 'top21').r('i-zwart', 'achter2-1', 'achter21')
+  b.section('kuip', () => {
+    for (const s of [-1, 1]) {
+      const x = s * H / 2, n = (w: string) => w + s
+      b.next().c(n('voor2'), 'k-grijs', p(x, 0, 2), { normal: UP, dir: notchTo(UP, B) }).r('i-zwart', n('voor2'), n('punt'))
+        .fan(n('punt'), 'k-lichtgrijs', p(x, 0, 2 + H), [s, 0, -1], B)
+    }
+    b.next().r('i-zwart', 'voor2-1', 'voor21').r('i-zwart', 'punt-1', 'punt1')
+  })
+
+  b.section('romp', () => {
+    // The crossbar.
+    b.next().r('i-blauw', 'koppel-1', 'koppel1')
+    for (const s of [-1, 1]) b.c('koppel' + s, 'k-paars', p(s * 2, 0, stern), { normal: UP, dir: [s, 0, 0] })
+    for (const s of [-1, 1]) {
+      const at = p(s * inner, 0, stern), clip = add(at, scale(V(1, 1), H)), end = p(s * outer, 0, stern)
+      b.next().fan('balk' + s, 'k-rood', at, V(-1, 1), F).r('i-zwart', 'balk' + s, 'clip' + s).fan('clip' + s, 'k-oranje', clip, V(-1, -1), B)
+      const free = 2 + k.tip + len('i-geel')
+      b.next().r('i-geel', 'koppel' + s, p(s * free, 0, stern)).fan('eind' + s, 'k-oranje', end, F, V(-1, 1))
+      b.next().on('bus' + s, 'k-ring-blauw', p(s * (outer + (k.t + L['k-ring-blauw']) / 2), 0, stern), X)
+        .on('bardop' + s, 'k-dop', p(s * (outer + k.t / 2 + L['k-ring-blauw'] + L['k-dop'] / 2), 0, stern), X)
+    }
+    // The two hulls: a flat top and, half a square lower, the floats.
+    for (const s of [-1, 1]) {
+      const n = (w: string) => w + s, IN: Vec3 = [-s, 0, 0], q = (x: number, z: number, y = 0) => p(s * x, y, z)
+      b.section(n('dek'), () => {
+        b.next().fan(n('d1'), 'k-rood', q(outer, stern + R2), F, IN).r('i-paars', n('d1'), n('d2')).fan(n('d2'), 'k-rood', q(outer, 2), F, IN)
+        b.next().r('i-grijs', n('d1'), n('z1')).c(n('z1'), 'k-zwart', q(inner, stern + R2), { normal: UP, dir: X }).r('i-grijs', n('d2'), n('z2')).c(n('z2'), 'k-zwart', q(inner, 2), { normal: UP, dir: X })
+        for (const [w, x, side, from] of [['bu', outer, IN, 'd2'], ['bi', inner, [s, 0, 0] as Vec3, 'z2']] as const) {
+          b.next().r('i-rood', n(from), n(w)).fan(n(w), 'k-schuif', q(x, 4), B, side).fan(n(w + '2'), 'k-schuif', q(x, 4), F, D)
+        }
+        b.next().r('i-grijs', n('bu'), n('bi')).r('i-zwart', n('z1'), n('haak'))
+        b.next().r('i-grijs', n('d1'), n('eind')).r('i-grijs', n('z1'), n('balk'))
+      })
+      b.section(n('drijver'), () => {
+        for (const [w, x, side, up, bow] of [['o', outer, IN, 'eind', 'bu2'], ['i', inner, [s, 0, 0] as Vec3, 'balk', 'bi2']] as const) {
+          const y = -H, z = 4 - H
+          b.next().fan(n(w + 'g'), 'c-groen', q(x, z, y), V(1, 1), UP).r('roze', n(w + 'g'), n(bow)).r('geel', n(w + 'g'), n(w + 'm'))
+          b.next().c(n(w + 'm'), 'c-oranje', q(x, z - 2 * R2, y), { normal: X, dir: F }).r('blauw', n(w + 'm'), n(w + 'v'))
+          const at = q(x, z - 2 * R2 - 2, y)
+          b.next().fan(n(w + 'v'), 'c-schuif', at, F, UP).fan(n(w + 'h'), 'c-schuif', at, B, side).r('roze', n(w + 'v'), n(up))
+        }
+        b.next().r('wit', n('oh'), n('ih'))
+      })
+    }
+    b.next().r('i-zwart', 'z2-1', 'voor2-1').r('i-geel', 'z2-1', 'punt-1').r('i-zwart', 'z21', 'voor21').r('i-geel', 'z21', 'punt1')
+  })
+
+  // The bar at the back lies flat; its black rods click into the two small orange pieces.
+  b.section('zeil', () => {
+    const y = 0.5, z = stern + 0.5 - k.clip
+    b.next().c('zm', 'k-zwart', p(0, y, z - R2), { normal: UP, dir: X }).r('i-grijs', 'zm', 'zk-1').r('i-grijs', 'zm', 'zk1')
+    for (const s of [-1, 1]) {
+      const n = (w: string) => w + s, at = p(s * R2, y, z)
+      b.next().c(n('zk'), 'k-zwart', p(s * R2, y, z - R2), { normal: UP, dir: X }).r('i-grijs', n('zk'), n('ze')).fan(n('ze'), 'k-oranje', p(s * 2 * R2, y, z - R2), [-s, 0, 0], [-s, 0, 1])
+      b.next().fan(n('zl'), 'k-lichtgrijs', at, [-s, 0, 0], B).r('i-grijs', n('zl'), n('zk')).r('i-rood', n('zl'), n('ze')).r('i-rood', n('zl'), 'zm')
+      b.next().r('i-zwart', n('zl'), add(at, p(-s * (k.tip + len('i-zwart')), 0)))
+    }
+  })
+  return b.model({ id: '12418-catamaran', name: 'Catamaran', code: '12418', page: 14, view: [-0.55, 0.5, 0.75] })
+}
+
+/** Excavator (pages 17-19). x: to the arm, y: up from the floor of the cabin, z: along the front. */
+function excavator(): Model3D {
+  const b = new Builder()
+  const F: Vec3 = [0, 0, 1], B: Vec3 = [0, 0, -1], D: Vec3 = [0, -1, 0], BACK: Vec3 = [-1, 0, 0], g = DIMS.groot, k = DIMS.klein
+  const len = (id: string) => rodLength(LIB[id])
+  const at = (o: Vec3, ...v: [Vec3, number][]) => v.reduce((q, [d, l]) => add(q, scale(d, l)), o)
+
+  // The undercarriage; the pin comes up in the second blue piece.
+  const track = (i: number) => p(R2 + (i - 1) * H, -1, 1)
+  b.next().fan('w0', 'k-schuif', track(0), B, X).r('i-zwart', 'w0', 'w1').c('w1', 'k-grijs', track(1), { normal: UP, dir: notchTo(UP, F) })
+  b.next().r('i-zwart', 'w1', 'w2').c('w2', 'k-grijs', track(2), { normal: UP, dir: notchTo(UP, F) }).r('i-zwart', 'w2', 'w3').fan('w3', 'k-schuif', track(3), B, BACK)
+  b.next()
+  for (const i of [0, 1, 2, 3]) b.fan('v' + i, 'k-schuif', track(i), F, UP)
+  b.next()
+  for (const s of [-1, 1]) {
+    const c = at(track(1.5), [norm([0, 1, s]), k.clip]), half = len('i-paars') / 2
+    b.r('i-paars', at(c, [X, -half]), at(c, [X, half]))
+  }
+  b.next().r('roze', 's1v', 'v1')
+  for (const s of [-1, 1]) for (const i of [0, 1, 2, 3]) {
+    const out: Vec3 = [0, 0, s], n = `rol${s}${i}`, o = track(i), end = k.tip + len('i-geel')
+    b.section(n, () => {
+      b.next().r('i-geel', (s > 0 ? 'v' : 'w') + i, at(o, [out, end])).c(n, 'k-zwart', at(o, [out, 0.6]), { normal: Z, dir: X }).on(n + 'dop', 'k-dop', at(o, [out, 0.76]), out)
+      const mid = at(o, [out, 0.76]), half = len('i-geel') / 2
+      b.next().c(n + 'b', 'k-grijs', at(o, [out, 0.92]), { normal: Z, dir: notchTo(Z, D) })
+      for (const [x, y] of [[-1, 1], [1, 1], [-1, -1], [1, -1]] as const) {
+        const c = at(mid, [norm([x, y, 0]), k.clip])
+        b.r('i-geel', at(c, [Z, -half]), at(c, [Z, half]))
+      }
+    })
+  }
+
+  b.section('cabine', () => {
+    // Floor.
+    const A = p(0, 0), A2 = p(0, 0, 2), C = p(1 + R2, 0), S0 = p(0, 0, 1), S3 = p(R2, 0), S1 = p(R2, 0, 1), S2 = p(R2, 0, 2), Y = p(1 + R2, 0, 1), M = p(1 + R2, 0, 2), DD = p(R2, 0, 3), E = p(1 + R2, 0, 3)
+    b.next().fan('a', 'c-rood', A, X, F).r('groen', 'a', 's0').fan('s0', 'c-schuif', S0, B, UP).fan('s0h', 'c-schuif', S0, F, X)
+    b.next().r('groen', 's0h', 'a2').fan('a2', 'c-rood', A2, X, B).r('wit', 's0h', 's1')
+    b.next().c('s1', 'c-blauw', S1, { normal: UP, dir: notchTo(UP, X) }).fan('s1v', 'c-schuif', S1, X, D).r('groen', 's1v', 'y').fan('y', 'c-geel', Y, B, BACK)
+    b.next().r('wit', 'a', 's3').fan('s3', 'c-schuif', S3, BACK, UP).fan('s3h', 'c-schuif', S3, X, F).r('groen', 's3h', 's1')
+    b.next().r('wit', 's3h', 'y').r('groen', 's3h', 'c').fan('c', 'c-rood', C, BACK, F).r('groen', 'c', 'y')
+    b.next().r('groen', 's1', 's2').c('s2', 'c-blauw', S2, { normal: UP, dir: notchTo(UP, BACK) }).r('wit', 's2', 'y')
+    b.next().fan('s2v', 'c-schuif', S2, BACK, UP).r('wit', 'a2', 's2v').r('groen', 's2', 'm').fan('m', 'c-rood', M, BACK, UP)
+    b.next().r('groen', 's2', 'd').fan('d', 'c-rood', DD, B, X).r('groen', 'd', 'e').fan('e', 'c-rood', E, BACK, B)
+    b.next().r('blauw', 'y', 'e').r('wit', 's0', 'g').r('wit', 's3', 't3').r('wit', 'm', 'pv')
+    // Walls.
+    const col = (n: string, part: string, o: Vec3, extra: { normal: Vec3; dir: Vec3 }) =>
+      b.c(n, part, add(o, p(0, H)), extra).r('wit', n, add(o, p(0, H + g.tip + len('wit')))).r('roze', n, add(o, p(0, H - g.tip - len('roze'))))
+    const wall = (inside: Vec3) => ({ normal: norm(cross(UP, inside)), dir: UP })
+    b.section('wand1', () => {
+      b.next(); col('wa', 'c-geel', A, wall(F))
+      b.next(); col('wb', 'c-geel', A2, wall(B))
+      b.next().r('groen', 'wa', 'wm').c('wm', 'c-oranje', add(S0, p(0, H)), { normal: UP, dir: F }).r('groen', 'wm', 'wb')
+    })
+    b.section('wand2', () => b.next().c('ww', 'c-wit', p(H, H), { normal: Z, dir: X }).r('roze', 'ww', p(H - g.tip - len('roze'), H)).r('groen', 'ww', 's3').r('groen', 'ww', 't3'))
+    b.section('wand3', () => { b.next(); col('wc', 'c-oranje', C, { normal: X, dir: UP }) })
+    b.next().r('blauw', 's2v', add(S2, p(0, g.tip + len('blauw'))))
+    b.section('wand4', () => {
+      b.next(); col('wd', 'c-geel', DD, wall(X))
+      b.next(); col('we', 'c-geel', E, wall(BACK)); b.r('groen', 'wd', 'we')
+    })
+    // Roof.
+    const up = (v: Vec3) => add(v, p(0, R2))
+    b.section('dak', () => {
+      b.next().fan('g', 'c-geel', up(S0), F, D).r('groen', 'g', 'da').fan('da', 'c-rood', up(A), X, F).r('groen', 'g', 'da2').fan('da2', 'c-rood', up(A2), X, B)
+      b.next().r('blauw', 't1', add(up(S1), p(-g.tip - len('blauw'), 0))).c('t1', 'c-wit', up(S1), { normal: UP, dir: X }).on('asdop', 'dop', add(up(S1), p(-g.tip - len('blauw') + 0.09, 0)), X)
+      b.next().r('wit', 'da', 't3').fan('t3', 'c-schuif', up(S3), BACK, D).fan('t3h', 'c-schuif', up(S3), X, F).r('groen', 't3h', 't1')
+      b.next().r('groen', 't3h', 'dc').fan('dc', 'c-rood', up(C), BACK, F).r('blauw', 'dc', 'pv').c('lus', 'c-paars', up(Y), { normal: Z, dir: BACK }).r('groen', 't1', 'lus')
+      b.next().r('groen', 't1', 't2').c('t2', 'c-wit', up(S2), { normal: UP, dir: X }).r('wit', 'da2', 't2')
+      b.next().fan('pv', 'c-schuif', up(M), B, D).fan('ph', 'c-schuif', up(M), F, BACK).r('groen', 't2', 'ph')
+      b.next().r('groen', 'ph', 'de').fan('de', 'c-rood', up(E), BACK, B).r('groen', 'de', 'dd').fan('dd', 'c-rood', up(DD), B, X).r('groen', 'dd', 't2')
+    })
+    b.next()
+    const cap = (n: string, o: Vec3, y: number) => b.on('dop' + n, 'dop', add(o, p(0, y - 0.09)), UP)
+    for (const [n, o] of [['a', A], ['a2', A2], ['c', C]] as const) cap(n, o, H + g.tip + len('wit'))
+    b.next(); cap('d', DD, H + g.tip + len('wit')); cap('e', E, H + g.tip + len('wit')); cap('s2', S2, g.tip + len('blauw'))
+
+    // The arm: two long legs clicked onto the blue rod, and a stick that hangs from their tips.
+    const lift = (46 * Math.PI) / 180, along: Vec3 = [Math.cos(lift), Math.sin(lift), 0], face = norm(cross(along, Z))
+    const root = (z: number) => at(up(Y), [Z, z], [along, 0.13])
+    const lean = (4 * Math.PI) / 180, stick: Vec3 = [Math.sin(lean), -Math.cos(lean), 0]
+    const tip = at(root(0), [along, 4 - k.tip])
+    b.section('arm', () => {
+      for (const s of [-1, 1]) {
+        const n = 'arm' + s, o = root(s / 2)
+        b.next().c(n + 'k', 'klem', o, { normal: Z, dir: along }).r('i-rood', n + 'k', n + 'm').c(n + 'm', 'k-rood', at(o, [along, 2 - k.tip]), { normal: scale(face, -s), dir: scale(along, 1) })
+        b.next().r('i-rood', n + 'm', n + 't').fan(n + 't', 'k-geel', at(tip, [Z, s / 2]), scale(along, -1), [0, 0, -s])
+      }
+      b.next().r('i-geel', 'arm-1m', 'arm1m')
+      b.section('steel', () => {
+        b.next().r('i-geel', 'arm-1t', 'arm1t')
+        for (const s of [-1, 1]) b.c('st' + s, 'k-paars', at(tip, [Z, s * 0.16]), { normal: Z, dir: stick })
+        for (const s of [-1, 1]) b.next().r('i-grijs', 'st' + s, 'sm' + s).c('sm' + s, 'k-paars', at(tip, [Z, s * 0.16], [stick, R2]), { normal: Z, dir: stick }).r('i-grijs', 'sm' + s, 'sb' + s)
+      })
+    })
+
+    // The bucket.
+    const hinge = at(tip, [stick, 2 * R2]), rise = norm([1, 1, 0])
+    const l2 = at(hinge, [rise, -H]), l1 = at(l2, [X, -H]), lip = at(l1, [norm([-1, 1, 0]), H])
+    b.section('bak', () => {
+      const side = (s: number) => {
+        const n = (w: string) => w + s, o = (v: Vec3) => at(v, [Z, s / 2])
+        b.next().fan(n('lip'), 'k-geel', o(lip), norm([1, -1, 0]), [0, 0, -s]).r('i-zwart', n('lip'), n('b1')).fan(n('b1'), 'k-lichtgrijs', o(l1), norm([-1, 1, 0]), UP)
+        b.next().r('i-zwart', n('b1'), n('b2')).fan(n('b2'), 'k-lichtgrijs', o(l2), BACK, UP).r('i-zwart', n('b2'), n('b3')).fan(n('b3'), 'k-schuif', o(hinge), scale(rise, -1), BACK)
+      }
+      side(-1)
+      b.next().r('i-geel', 'lip-1', 'lip1')
+      b.section('bodem', () => {
+        b.next().fan('r1', 'k-rood', at(l1, [Z, 0]), F, X).r('i-zwart', 'r1', 'r2').fan('r2', 'k-rood', at(l2, [Z, 0]), F, BACK)
+        b.next()
+        for (const [n, o] of [['r1', l1], ['r2', l2]] as const) for (const s of [-1, 1]) b.r('i-geel', n, at(o, [Z, s * (k.tip + len('i-geel'))]))
+      })
+      b.section('zijkant', () => side(1))
+      b.next()
+      for (const s of [-1, 1]) for (const [n, o] of [['1', l1], ['2', l2]] as const) b.c(`stop${s}${n}`, 'k-groen', at(o, [Z, s * (0.5 + k.t)]), { normal: Z, dir: D })
+      b.section('scharnier', () => {
+        b.next().r('i-geel', 'h-1', 'h1').on('hbus', 'k-ring-blauw', hinge, Z)
+        for (const s of [-1, 1]) b.c('sb' + s, 'k-paars', at(hinge, [Z, s * 0.16]), { normal: Z, dir: stick })
+        b.next()
+        for (const s of [-1, 1]) b.fan('h' + s, 'k-schuif', at(hinge, [Z, s / 2]), rise, [0, 0, -s])
+      })
+    })
+  })
+  return b.model({ id: '12418-graafmachine', name: 'Excavator', code: '12418', page: 17, view: [0.45, 0.32, -0.83] })
+}
+
 const OWN = { code: 'bouwbox', box: '12418' }
 const Z: Vec3 = [0, 0, 1]
 
@@ -604,7 +938,7 @@ function carousel(): Model3D {
   return b.model({ ...OWN, id: 'draaimolen', name: 'Little Merry-Go-Round', page: 5, view: [0.4, 0.34, 0.85] })
 }
 
-export const MODELS_3D: Model3D[] = [iceCreamCone(), fish(), coconutTree(), rocketShip(), tyrannosaurus(), ferrisWheel(), swingRide(), dinosaur(), balloon(), camera(), smallFerrisWheel(), carousel()]
+export const MODELS_3D: Model3D[] = [iceCreamCone(), fish(), coconutTree(), plane(), skier(), rocketShip(), tyrannosaurus(), ferrisWheel(), swingRide(), catamaran(), excavator(), dinosaur(), balloon(), camera(), smallFerrisWheel(), carousel()]
 
 export const model3dById = (id: string) => MODELS_3D.find((m) => m.id === id)
 

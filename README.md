@@ -6,10 +6,11 @@ in 3D of uit het officiële boekje. Werkt daarna ook zonder internet.
 ## Wat het doet
 
 - **Zoeken op wat je maakt** (dino, boot, reuzenrad) over alle boekjes heen, met filter op leeftijd,
-  thema en de dozen die je hebt. De leeftijden zijn eigen schattingen; per model aan te passen.
+  thema en de dozen die je hebt (een groene strook: kan met onze doos). De leeftijden zijn eigen schattingen; per model aan te passen.
 - **Bouwen in 3D**: hooguit een handvol stukjes per stap, een pijl naar de plek, draaien en zoomen.
   Losse delen (poot, kop, stoeltje) bouw je apart en klik je daarna vast.
-  Uit de boekjes: IJshoorntje, Vis, Kokospalm, Raket, T. rex, Reuzenrad en Zweefmolen.
+  Uit de boekjes: alles uit doos 12418 (IJshoorntje, Vis, Kokospalm, Vliegtuig, Skiër, Raket, T. rex,
+  Reuzenrad, Catamaran, Graafmachine) en de Zweefmolen.
   Eigen kleine ontwerpen: dinosaurus, luchtballon, fotocamera, reuzenrad en draaimolen.
 - **Bouwen uit het boekje**: de app haalt de PDF één keer op en toont hem stap voor stap.
   Een eigen PDF toevoegen kan ook. Er staan geen boekjes in deze repository.
